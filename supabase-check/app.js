@@ -2622,12 +2622,10 @@ const backend = createOjtBackend(createClient, projectConfig);
         userName.value = user?.name || '';
         userRole.value = user?.role || '學員';
         syncUserNameField();
-        for (const field of ['uf-email', 'uf-password']) {
-          const input = document.getElementById(field);
-          input.disabled = Boolean(user);
-          input.required = !user;
-          input.parentElement.classList.toggle('hidden', Boolean(user));
-        }
+        const password = document.getElementById('uf-password');
+        password.disabled = Boolean(user);
+        password.required = !user;
+        password.parentElement.classList.toggle('hidden', Boolean(user));
         openModal('modal-user-form');
       }
 
@@ -2643,10 +2641,7 @@ const backend = createOjtBackend(createClient, projectConfig);
         const role = userRole.value;
         const name = role === '管理者' ? '' : userName.value.trim();
         const fields = { id, account, role, name };
-        if (!id) {
-          fields.email = document.getElementById('uf-email').value.trim();
-          fields.password = document.getElementById('uf-password').value;
-        }
+        if (!id) fields.password = document.getElementById('uf-password').value;
         authenticating = true;
         try {
           await backend.securedAction(id ? 'edit-account' : 'create-account', fields);
