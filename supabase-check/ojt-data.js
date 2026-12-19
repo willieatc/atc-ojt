@@ -1,0 +1,207 @@
+import { computeOjtChanges, applyOjtChanges } from './ojt-writes.js';
+
+const sources = {
+  trainees: 'ojt_trainees',
+  instructors: 'ojt_instructors',
+  assignments: 'ojt_assignments',
+  periods: 'ojt_assignment_periods',
+  records: 'ojt_records',
+  comments: 'ojt_supervisor_comments',
+  events: 'ojt_events',
+  shifts: 'ojt_shifts',
+  settings: 'ojt_settings'
+};
+
+const publicProfile = profile => ({
+  id: profile.user_id,
+  initials: profile.account,
+  role: profile.role,
+  name: profile.display_name,
+  traineeId: profile.trainee_id || '',
+  instructorId: profile.instructor_id || '',
+  passwordChanged: !profile.must_change_password
+});
+
+export function projectOjtState(rows, defaults = {}) {
+  const trainees = new Map(rows.trainees.map(row => [row.id, {
+    id: row.id,
+    initials: row.initials,
+    name: row.name,
+    examYear: row.exam_year,
+    cohort: row.cohort,
+    status: row.status,
+    note: row.notes,
+    empId: row.employee_code || '',
+    trainingStart: row.training_start || '',
+    trainingEnd: row.training_end || '',
+    assignments: [],
+    exams: Object.create(null),
+    counselingRecords: []
+  }]));
+  const instructors = rows.instructors.map(row => ({
+    id: row.id,
+    initials: row.initials,
+    name: row.name,
+    cohort: row.cohort,
+    status: row.status,
+    note: row.notes,
+    empId: row.employee_code || '',
+    qualificationDate: row.qualification_date || ''
+  }));
+
+  const periods = new Map();
+  for (const row of rows.periods) {
+    const key = `${row.trainee_id}/${row.instructor_id}`;
+    const group = periods.get(key) || [];
+    group.push({ id: row.id, startDate: row.starts_on, endDate: row.ends_on });
+    periods.set(key, group);
+  }
+  for (const row of rows.assignments) {
+    trainees.get(row.trainee_id)?.assignments.push({
+      instructorId: row.instructor_id,
+      role: row.role,
+      periods: periods.get(`${row.trainee_id}/${row.instructor_id}`) || []
+    });
+  }
+
+  const comments = new Map(rows.comments.map(row => [row.record_id, row]));
+  for (const row of rows.records) {
+    const comment = comments.get(row.id);
+    trainees.get(row.trainee_id)?.counselingRecords.push({
+      ...row.body,
+      id: row.id,
+      instructorInitials: row.instructor_initials,
+      authorId: row.created_by,
+      week: row.week,
+      dateStart: row.starts_on,
+      dateEnd: row.ends_on,
+      pdoComment: comment?.pdo_comment || '',
+      headComment: comment?.head_comment || '',
+      adminComment: comment?.admin_comment || ''
+    });
+  }
+  for (const row of rows.events) {
+    const trainee = trainees.get(row.trainee_id);
+    if (trainee) {
+      trainee.exams[row.event_key] = {
+        label: row.label,
+        date: row.event_date,
+        completed: row.completed
+      };
+    }
+  }
+
+  return {
+    trainees: [...trainees.values()],
+    instructors,
+    users: rows.users.map(publicProfile),
+    settings: { ...defaults, ...rows.settings[0]?.body },
+    scheduleEntries: rows.shifts.map(row => ({
+      date: row.shift_date,
+      shiftCode: row.shift_code,
+      traineeInitials: row.trainee_initials,
+      instructorInitials: row.instructor_initials || ''
+    }))
+  };
+}
+
+export function createOjtBackend(createClient, config) {
+  const { url, publicKey } = config;
+  const db = createClient(url, publicKey, {
+    auth: { persistSession: false, autoRefreshToken: true, detectSessionInUrl: false }
+  });
+
+  let raw;
+  let baseline;
+  const authenticate = async (payload, session) => {
+    const headers = { apikey: publicKey, 'Content-Type': 'application/json' };
+    if (session) headers.Authorization = `Bearer ${session.access_token}`;
+    const response = await fetch(`${url}/functions/v1/ojt-auth`, {
+      method: 'POST', credentials: 'omit', headers, body: JSON.stringify(payload)
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || '無法連線至登入服務。');
+    return result;
+  };
+
+  const rowsFor = async (table, order) => {
+    const items = [];
+    const pageSize = 500;
+    for (let offset = 0; ; offset += pageSize) {
+      let request = db.from(table).select('*');
+      for (const key of order) request = request.order(key);
+      const { data, error } = await request.range(offset, offset + pageSize - 1);
+      if (error) throw new Error('無法載入 OJT 資料。');
+      items.push(...data);
+      if (data.length < pageSize) return items;
+    }
+  };
+
+  return {
+    async signIn(account, password) {
+      const session = await authenticate({ action: 'sign-in', account, password });
+      const { data, error } = await db.auth.setSession({
+        access_token: session.access_token, refresh_token: session.refresh_token
+      });
+      if (error || !data.user) throw new Error('無法建立登入工作階段。');
+
+      const { data: profile, error: profileError } = await db.from('ojt_profiles')
+        .select('user_id, account, role, display_name, trainee_id, instructor_id, enabled, must_change_password')
+        .eq('user_id', data.user.id).single();
+      if (profileError || !profile?.enabled) {
+        await db.auth.signOut({ scope: 'local' });
+        throw new Error('找不到有效的 OJT 帳號。');
+      }
+      return publicProfile(profile);
+    },
+
+    async changePassword(password, next) {
+      const { data, error } = await db.auth.getSession();
+      if (error || !data.session) throw new Error('請重新登入。');
+      await authenticate({ action: 'change-password', password, next }, data.session);
+      await db.auth.signOut({ scope: 'local' });
+    },
+
+    async signOut() {
+      raw = undefined;
+      baseline = undefined;
+      const { error } = await db.auth.signOut({ scope: 'local' });
+      if (error) throw new Error('無法登出，請重新整理頁面。');
+    },
+
+    async readState(profile, defaults) {
+      if (!profile?.passwordChanged) throw new Error('請先完成首次密碼變更。');
+      const order = {
+        trainees: ['id'], instructors: ['id'], assignments: ['trainee_id', 'instructor_id'],
+        periods: ['id'], records: ['week', 'id'], comments: ['record_id'],
+        events: ['trainee_id', 'event_key'], shifts: ['shift_date', 'shift_code', 'trainee_initials'],
+        settings: ['singleton']
+      };
+      const tables = Object.entries(sources).map(async ([key, table]) => [key, await rowsFor(table, order[key])]);
+      const users = profile.role === '管理者' ? rowsFor('ojt_profiles', ['user_id']) : Promise.resolve([]);
+      const [entries, accountRows] = await Promise.all([Promise.all(tables), users]);
+      raw = { ...Object.fromEntries(entries), users: accountRows };
+      const state = projectOjtState(raw, defaults);
+      baseline = structuredClone(state);
+      return state;
+    },
+
+    async securedAction(action, fields) {
+      const { data, error } = await db.auth.getSession();
+      if (error || !data.session) throw new Error('請重新登入。');
+      return authenticate({ action, ...fields }, data.session);
+    },
+
+    async writeState(state, profile) {
+      if (!raw || !baseline || !profile?.passwordChanged) throw new Error('請重新登入後再試。');
+      const changes = computeOjtChanges(baseline, state, raw, profile);
+      if (changes.length) {
+        const { error } = await db.rpc('ojt_write_batch', { changes });
+        if (error?.code === 'P0001') throw new Error('資料已由其他人更新或此次操作未獲許可。請重新載入後再試。');
+        if (error) throw new Error('無法儲存 OJT 資料。');
+        raw = applyOjtChanges(raw, changes);
+      }
+      baseline = structuredClone(state);
+    }
+  };
+}
