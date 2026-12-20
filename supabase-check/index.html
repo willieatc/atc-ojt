@@ -491,13 +491,29 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 
             <div class="overflow-x-auto">
               <table class="w-full text-left border-collapse">
-                <thead>
+                <thead id="users-table-head">
                   <tr class="bg-[#FAF8F3] border-b border-[#E5E0D6] text-[11px] font-semibold text-[#5C534A]">
-                    <th class="py-3 px-4">代字</th>
-                    <th class="py-3 px-4">姓名</th>
-                    <th class="py-3 px-4">權限角色</th>
-                    <th class="py-3 px-4">最近一次登入時間</th>
-                    <th class="py-3 px-4 text-right">管理操作</th>
+                    <th scope="col" class="py-3 px-4">
+                      <button type="button" data-user-sort="initials" class="inline-flex items-center gap-1 whitespace-nowrap font-semibold hover:text-[#7A5438]">
+                        代字<span class="text-[#6B6156]" aria-hidden="true">↕</span>
+                      </button>
+                    </th>
+                    <th scope="col" class="py-3 px-4">
+                      <button type="button" data-user-sort="name" class="inline-flex items-center gap-1 whitespace-nowrap font-semibold hover:text-[#7A5438]">
+                        姓名<span class="text-[#6B6156]" aria-hidden="true">↕</span>
+                      </button>
+                    </th>
+                    <th scope="col" class="py-3 px-4">
+                      <button type="button" data-user-sort="role" class="inline-flex items-center gap-1 whitespace-nowrap font-semibold hover:text-[#7A5438]">
+                        權限角色<span class="text-[#6B6156]" aria-hidden="true">↕</span>
+                      </button>
+                    </th>
+                    <th scope="col" class="py-3 px-4">
+                      <button type="button" data-user-sort="login" class="inline-flex items-center gap-1 whitespace-nowrap font-semibold hover:text-[#7A5438]">
+                        最近一次登入時間<span class="text-[#6B6156]" aria-hidden="true">↕</span>
+                      </button>
+                    </th>
+                    <th scope="col" class="py-3 px-4 text-right">管理操作</th>
                   </tr>
                 </thead>
                 <tbody id="users-table-body" class="divide-y divide-[#EFECE5] text-xs"></tbody>
@@ -1336,6 +1352,6 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   <!-- Toast 容器 -->
   <div id="toast-container" class="fixed bottom-5 right-5 z-[70] flex flex-col gap-2 max-w-sm pointer-events-none"></div>
 
-  <script type="module" src="./app.js?v=step-5"></script>
+  <script type="module" src="./app.js?v=account-sort-1"></script>
 </body>
 </html>

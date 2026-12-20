@@ -159,6 +159,7 @@ const backend = createOjtBackend(createClient, projectConfig);
 
     const uiState = {
       activeTab: 'trainees',
+      userSort: { key: '', direction: 1 },
       calendarYear: 2026,
       calendarMonth: 11,
       calendarCollapsed: false,
@@ -722,6 +723,30 @@ const backend = createOjtBackend(createClient, projectConfig);
       }
     }
 
+    const accountCollator = new Intl.Collator('zh-Hant-TW', { numeric: true, sensitivity: 'base' });
+    const userPinRank = user => user.initials === 'admin' ? 0 : user.role === '管理者' ? 1 : 2;
+    const userLoginTime = user => user.lastLoginAttemptAt || user.lastLoginAt || '';
+
+    function compareUsers(left, right) {
+      const pinOrder = userPinRank(left) - userPinRank(right);
+      const { key, direction } = uiState.userSort;
+      if (pinOrder || !key) return pinOrder;
+
+      if (key === 'login') {
+        const leftTime = Date.parse(userLoginTime(left).replace(' ', 'T'));
+        const rightTime = Date.parse(userLoginTime(right).replace(' ', 'T'));
+        const missingOrder = Number.isNaN(leftTime) - Number.isNaN(rightTime);
+        if (missingOrder) return missingOrder;
+        if (!Number.isNaN(leftTime) && leftTime !== rightTime) {
+          return direction * (leftTime - rightTime);
+        }
+      } else {
+        const order = accountCollator.compare(left[key] || '', right[key] || '');
+        if (order) return direction * order;
+      }
+      return accountCollator.compare(left.initials, right.initials);
+    }
+
     function renderUsersTable() {
       if (!isAdministrator()) {
         document.getElementById('users-table-body').replaceChildren();
@@ -750,6 +775,15 @@ const backend = createOjtBackend(createClient, projectConfig);
         return u.initials.toLowerCase().includes(keyword) ||
                (u.name || '').toLowerCase().includes(keyword) ||
                u.role.toLowerCase().includes(keyword);
+      }).sort(compareUsers);
+
+      const { key, direction } = uiState.userSort;
+      document.querySelectorAll('#users-table-head [data-user-sort]').forEach(button => {
+        const active = button.dataset.userSort === key;
+        const header = button.closest('th');
+        if (active) header.setAttribute('aria-sort', direction === 1 ? 'ascending' : 'descending');
+        else header.removeAttribute('aria-sort');
+        button.querySelector('[aria-hidden]').textContent = active ? (direction === 1 ? '↑' : '↓') : '↕';
       });
 
       document.getElementById('users-count-badge').textContent = `${filtered.length} 組`;
@@ -766,7 +800,7 @@ const backend = createOjtBackend(createClient, projectConfig);
           <td class="py-3 px-4">
             <span class="inline-block px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${getRoleBadgeClass(u.role)}">${escapeHTML(u.role)}</span>
           </td>
-          <td class="py-3 px-4 font-mono text-[11px] text-[#6B6156]">${escapeHTML(u.lastLoginAttemptAt || u.lastLoginAt || '尚未登入')}${u.lastLoginResult ? ` <span role="img" aria-label="登入${u.lastLoginResult === 'success' ? '成功' : '失敗'}" title="登入${u.lastLoginResult === 'success' ? '成功' : '失敗'}" class="${u.lastLoginResult === 'success' ? 'text-[#2E5238]' : 'text-[#8C372C]'}">${u.lastLoginResult === 'success' ? '✓' : '✕'}</span>` : ''}</td>
+          <td class="py-3 px-4 font-mono text-[11px] text-[#6B6156]">${escapeHTML(userLoginTime(u) || '尚未登入')}${u.lastLoginResult ? ` <span role="img" aria-label="登入${u.lastLoginResult === 'success' ? '成功' : '失敗'}" title="登入${u.lastLoginResult === 'success' ? '成功' : '失敗'}" class="${u.lastLoginResult === 'success' ? 'text-[#2E5238]' : 'text-[#8C372C]'}">${u.lastLoginResult === 'success' ? '✓' : '✕'}</span>` : ''}</td>
           <td class="py-3 px-4 text-right space-x-1.5">
             <button type="button" data-edit-user="${u.id}" class="px-2.5 py-1 rounded-lg border border-[#D8D1C5] text-[11px]">編輯</button>
             ${u.initials !== 'admin' && u.id !== currentUser.id ? `<button type="button" data-delete-user="${u.id}" class="px-2.5 py-1 rounded-lg border border-[#E0B2AA] text-[#8C372C] text-[11px]">刪除</button>` : ''}
@@ -1826,6 +1860,7 @@ const backend = createOjtBackend(createClient, projectConfig);
         document.getElementById('td-records-list').replaceChildren();
         uiState.selectedTraineeId = '';
         uiState.historyUnlocked = false;
+        uiState.userSort = { key: '', direction: 1 };
         switchTab('trainees');
         refreshAllViews();
       });
@@ -2645,6 +2680,14 @@ const backend = createOjtBackend(createClient, projectConfig);
 
       document.getElementById('filter-user-role').addEventListener('change', renderUsersTable);
       document.getElementById('search-users').addEventListener('input', renderUsersTable);
+      document.getElementById('users-table-head').addEventListener('click', event => {
+        const button = event.target.closest('[data-user-sort]');
+        if (!button || !isAdministrator()) return;
+        const key = button.dataset.userSort;
+        const previous = uiState.userSort;
+        uiState.userSort = { key, direction: key === previous.key ? -previous.direction : 1 };
+        renderUsersTable();
+      });
       const userRole = document.getElementById('uf-role');
       const userName = document.getElementById('uf-name');
       function syncUserNameField() {
