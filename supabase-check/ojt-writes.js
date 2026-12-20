@@ -19,7 +19,7 @@ const same = (left, right) => stable(left) === stable(right);
 const keyFor = (fields, row) => JSON.stringify(fields.map(field => row[field]));
 const periodKey = p => [p.trainee_id, p.instructor_id, p.starts_on, p.ends_on].join('/');
 
-function serialize(state, raw, actor) {
+function serialize(state, raw, actor, preserveAuthors) {
   const rows = Object.fromEntries(Object.keys(tables).map(name => [name, []]));
   const knownPeriods = new Map();
   for (const row of raw.periods) {
@@ -65,7 +65,7 @@ function serialize(state, raw, actor) {
         pdoComment, headComment, adminComment, ...body
       } = record;
       rows.records.push({
-        id, trainee_id: trainee.id, created_by: originalRecordIds.has(id) ? (authorId || null) : actor.id,
+        id, trainee_id: trainee.id, created_by: preserveAuthors || originalRecordIds.has(id) ? (authorId || null) : actor.id,
         instructor_initials: instructorInitials, week, starts_on: dateStart, ends_on: dateEnd, body
       });
       if (pdoComment || headComment || adminComment || raw.comments.some(comment => comment.record_id === id)) {
@@ -103,9 +103,9 @@ function serialize(state, raw, actor) {
   return rows;
 }
 
-export function computeOjtChanges(beforeState, editedState, raw, actor) {
-  const initial = serialize(beforeState, raw, actor);
-  const edited = serialize(editedState, raw, actor);
+export function computeOjtChanges(beforeState, editedState, raw, actor, { preserveAuthors = false } = {}) {
+  const initial = serialize(beforeState, raw, actor, preserveAuthors);
+  const edited = serialize(editedState, raw, actor, preserveAuthors);
   const addsAndUpdates = [];
   const removals = [];
   for (const [resource, [table, ...keyFields]] of Object.entries(tables)) {

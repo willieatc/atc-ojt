@@ -1,5 +1,5 @@
 import { createClient } from './sdk.js';
-import { createOjtBackend } from './ojt-data.js?v=activation-1';
+import { createOjtBackend } from './ojt-data.js?v=step-5';
 const projectConfig = await fetch(new URL('./project.json', import.meta.url)).then(response => {
   if (!response.ok) throw new Error('無法讀取 OJT 專案設定。');
   return response.json();
@@ -337,6 +337,7 @@ const backend = createOjtBackend(createClient, projectConfig);
       document.getElementById(id)?.classList.add('hidden');
       if (id === 'modal-unlock-history') pendingHistoricalTraineeStatus = null;
       if (id === 'modal-delete-confirm') pendingDeleteTarget = null;
+      if (id === 'modal-restore-confirm') pendingRestoreData = null;
       if (id === 'modal-first-activation') document.getElementById('form-first-activation').reset();
       if (id === 'modal-activation-codes') {
         const output = document.getElementById('activation-issued-codes');
@@ -1699,7 +1700,7 @@ const backend = createOjtBackend(createClient, projectConfig);
           event.preventDefault();
           insert(event.clipboardData.getData('text/plain'));
         });
-        if (input !== loginInitials && input.dataset.asciiCode !== 'activation') {
+        if (!['account', 'activation'].includes(input.dataset.asciiCode)) {
           input.addEventListener('compositionend', update);
           return;
         }
@@ -3057,6 +3058,74 @@ const backend = createOjtBackend(createClient, projectConfig);
         a.click();
         URL.revokeObjectURL(url);
         showToast('已下載系統備份檔', 'success');
+      });
+
+      const restoreFile = document.getElementById('input-restore-file');
+      const restoreError = document.getElementById('rc-error');
+      document.getElementById('btn-import-restore').addEventListener('click', () => {
+        if (isAdministrator()) restoreFile.click();
+      });
+
+      let restoreSelection = 0;
+      restoreFile.addEventListener('change', async () => {
+        const file = restoreFile.files?.[0];
+        restoreFile.value = '';
+        if (!isAdministrator() || !file) return;
+        const requestedBy = currentUser;
+        const selection = ++restoreSelection;
+        try {
+          const backup = JSON.parse(await file.text());
+          if (currentUser !== requestedBy || selection !== restoreSelection) return;
+          const isObject = value => value && typeof value === 'object' && !Array.isArray(value);
+          if (!isObject(backup) || !isObject(backup.settings)
+            || !['trainees', 'instructors', 'scheduleEntries'].every(key =>
+              Array.isArray(backup[key]) && backup[key].every(isObject))) {
+            throw new Error('備份檔格式不符。');
+          }
+          pendingRestoreData = {
+            trainees: backup.trainees,
+            instructors: backup.instructors,
+            scheduleEntries: backup.scheduleEntries,
+            settings: backup.settings
+          };
+          document.getElementById('rc-summary').textContent =
+            `即將還原學員 ${backup.trainees.length} 位、教官 ${backup.instructors.length} 位、班表 ${backup.scheduleEntries.length} 筆。`;
+          document.getElementById('rc-warning').textContent =
+            '還原會以備份檔覆蓋目前的訓練資料與環境設定。建議先下載目前的資料備份。';
+          restoreError.classList.add('hidden');
+          openModal('modal-restore-confirm');
+          document.getElementById('btn-confirm-restore').previousElementSibling.focus();
+        } catch {
+          if (currentUser === requestedBy && selection === restoreSelection) {
+            showToast('無法讀取備份，請選擇 OJT 系統匯出的 JSON 備份檔。', 'error');
+          }
+        }
+      });
+
+      const confirmRestore = document.getElementById('btn-confirm-restore');
+      confirmRestore.addEventListener('click', async () => {
+        if (!isAdministrator() || !pendingRestoreData || saving) return;
+        restoreError.classList.add('hidden');
+        saving = true;
+        confirmRestore.disabled = true;
+        try {
+          await backend.restoreState(pendingRestoreData, currentUser);
+          closeModal('modal-restore-confirm');
+          try {
+            appState = await backend.readState(currentUser, defaultSettings);
+            committedState = structuredClone(appState);
+            refreshAllViews();
+            showToast('訓練資料已還原。', 'success');
+          } catch {
+            window.location.reload();
+          }
+        } catch (error) {
+          restoreError.textContent = error.message;
+          restoreError.classList.remove('hidden');
+        } finally {
+          confirmRestore.disabled = false;
+          saving = false;
+        }
       });
 
       function confirmDeletion(target, title, summary) {

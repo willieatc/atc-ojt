@@ -1,4 +1,4 @@
-import { computeOjtChanges, applyOjtChanges } from './ojt-writes.js';
+import { computeOjtChanges, applyOjtChanges } from './ojt-writes.js?v=step-5';
 
 const sources = {
   trainees: 'ojt_trainees',
@@ -194,6 +194,23 @@ export function createOjtBackend(createClient, config) {
       const { data, error } = await db.auth.getSession();
       if (error || !data.session) throw new Error('請重新登入。');
       return authenticate({ action, ...fields }, data.session);
+    },
+
+    async restoreState(backup, profile) {
+      if (!raw || !baseline || profile?.role !== '管理者' || !profile.passwordChanged) {
+        throw new Error('請使用管理者帳號登入。');
+      }
+      const { users, ...expected } = raw;
+      let changes;
+      try {
+        changes = computeOjtChanges(baseline, backup, raw, profile, { preserveAuthors: true });
+      } catch {
+        throw new Error('備份內容格式不符或包含重複資料，未進行還原。');
+      }
+      const { error } = await db.rpc('ojt_restore_backup', { expected, changes });
+      if (error?.code === 'P0001') throw new Error('資料已由其他人更新，請重新登入後再試。');
+      if (error?.code === 'P0002') throw new Error('備份與已綁定的帳號或待用啟用碼衝突，未進行還原。');
+      if (error) throw new Error('無法還原，請確認備份檔及資料庫連線後再試。');
     },
 
     async writeState(state, profile) {
