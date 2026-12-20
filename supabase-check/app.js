@@ -342,7 +342,9 @@ const backend = createOjtBackend(createClient, projectConfig);
         const output = document.getElementById('activation-issued-codes');
         output.value = '';
         output.classList.add('hidden');
-        document.getElementById('btn-copy-activation-codes').classList.add('hidden');
+        const copy = document.getElementById('btn-copy-activation-codes');
+        delete copy.dataset.code;
+        copy.classList.add('hidden');
       }
       if (id === 'modal-trainee-detail') {
         if (uiState.historyUnlocked && currentUser) {
@@ -1697,7 +1699,7 @@ const backend = createOjtBackend(createClient, projectConfig);
           event.preventDefault();
           insert(event.clipboardData.getData('text/plain'));
         });
-        if (input !== loginInitials) {
+        if (input !== loginInitials && input.dataset.asciiCode !== 'activation') {
           input.addEventListener('compositionend', update);
           return;
         }
@@ -1751,7 +1753,7 @@ const backend = createOjtBackend(createClient, projectConfig);
       document.getElementById('btn-open-first-activation').addEventListener('click', () => {
         activationForm.reset();
         activationError.classList.add('hidden');
-        document.getElementById('activate-account').value = loginInitials.value;
+        document.getElementById('activate-account').value = /^[A-Z]{2}$/.test(loginInitials.value) ? loginInitials.value : '';
         openModal('modal-first-activation');
         document.getElementById('activate-account').focus();
       });
@@ -2697,6 +2699,7 @@ const backend = createOjtBackend(createClient, projectConfig);
             updateActivationPeople();
             showActivationResults(results);
             openModal('modal-activation-codes');
+            if (activationCopy.dataset.code) void copyActivationResults();
           }
           document.getElementById('form-user').reset();
         } catch (error) {
@@ -2868,6 +2871,10 @@ const backend = createOjtBackend(createClient, projectConfig);
         };
         activationOutput.value = results.map(row => row.error ||
           [row.account, row.name, row.code || explanations[row.result]].filter(Boolean).join('  ')).join('\n');
+        const singleCode = results.length === 1 ? results[0].code : '';
+        if (singleCode) activationCopy.dataset.code = singleCode;
+        else delete activationCopy.dataset.code;
+        activationCopy.textContent = singleCode ? '複製啟用碼' : '複製';
         activationOutput.classList.toggle('hidden', !results.length);
         activationCopy.classList.toggle('hidden', !results.some(row => row.code));
       }
@@ -2877,15 +2884,20 @@ const backend = createOjtBackend(createClient, projectConfig);
         openModal('modal-activation-codes');
       });
       activationRole.addEventListener('change', updateActivationPeople);
-      activationCopy.addEventListener('click', async () => {
+      async function copyActivationResults(selectOnFailure = false) {
+        const code = activationCopy.dataset.code;
         try {
-          await navigator.clipboard.writeText(activationOutput.value);
-          showToast('已複製啟用碼及結果。', 'success');
+          await navigator.clipboard.writeText(code || activationOutput.value);
+          showToast(code ? '已複製完整啟用碼。' : '已複製啟用碼及結果。', 'success');
         } catch {
+          if (!selectOnFailure) return;
+          const start = code ? activationOutput.value.lastIndexOf(code) : 0;
           activationOutput.focus();
-          activationOutput.select();
+          activationOutput.setSelectionRange(start, code ? start + code.length : activationOutput.value.length);
+          showToast('已選取文字，請使用裝置的複製功能。', 'success');
         }
-      });
+      }
+      activationCopy.addEventListener('click', () => void copyActivationResults(true));
       document.getElementById('form-issue-activation').addEventListener('submit', async e => {
         e.preventDefault();
         if (!isAdministrator() || !activationPerson.value) return;
@@ -2896,6 +2908,7 @@ const backend = createOjtBackend(createClient, projectConfig);
             role: activationRole.value, ids: [activationPerson.value], reissue: true
           });
           showActivationResults(results);
+          if (activationCopy.dataset.code) void copyActivationResults();
         } catch (error) {
           showToast(error.message, 'error');
         } finally {

@@ -849,16 +849,17 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       <h3 id="activation-title" class="mb-3 text-sm font-semibold">首次啟用帳號</h3>
       <form id="form-first-activation" class="space-y-3 text-xs">
         <label class="block">兩碼代字
-          <input id="activate-account" data-ascii-code type="text" pattern="[A-Za-z]{2}" required class="mt-1 w-full rounded-lg border border-[#D8D1C5] px-3 py-2 uppercase" />
+          <input id="activate-account" data-ascii-code="activation" type="text" pattern="[A-Z]{2}" lang="en" inputmode="text" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="請輸入2碼英文代字" required class="mt-1 w-full rounded-lg border border-[#D8D1C5] px-3 py-2 uppercase" />
         </label>
         <label class="block">啟用碼
-          <input id="activate-code" type="text" required maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false" class="mt-1 w-full rounded-lg border border-[#D8D1C5] px-3 py-2 font-mono" />
+          <input id="activate-code" type="text" required autocomplete="off" autocapitalize="characters" spellcheck="false" class="mt-1 w-full rounded-lg border border-[#D8D1C5] px-3 py-2 font-mono" />
         </label>
         <label class="block">設定密碼
-          <input id="activate-password" type="password" required minlength="6" maxlength="128" autocomplete="new-password" class="mt-1 w-full rounded-lg border border-[#D8D1C5] px-3 py-2" />
+          <input id="activate-password" type="password" aria-describedby="activation-password-rules" required minlength="6" maxlength="128" autocomplete="new-password" class="mt-1 w-full rounded-lg border border-[#D8D1C5] px-3 py-2" />
         </label>
+        <p id="activation-password-rules" class="text-[#5C534A]">密碼須為 6 至 128 字元，兩次輸入須相同。</p>
         <label class="block">確認密碼
-          <input id="activate-confirm" type="password" required minlength="6" maxlength="128" autocomplete="new-password" class="mt-1 w-full rounded-lg border border-[#D8D1C5] px-3 py-2" />
+          <input id="activate-confirm" aria-describedby="activation-password-rules" type="password" required minlength="6" maxlength="128" autocomplete="new-password" class="mt-1 w-full rounded-lg border border-[#D8D1C5] px-3 py-2" />
         </label>
         <p id="activation-error" role="alert" class="hidden text-[#8C372C]"></p>
         <div class="flex justify-end gap-2 pt-2">
@@ -1333,6 +1334,6 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   <!-- Toast 容器 -->
   <div id="toast-container" class="fixed bottom-5 right-5 z-[70] flex flex-col gap-2 max-w-sm pointer-events-none"></div>
 
-  <script type="module" src="./app.js?v=activation-2"></script>
+  <script type="module" src="./app.js?v=activation-3"></script>
 </body>
 </html>
