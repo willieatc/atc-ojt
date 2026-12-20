@@ -2666,10 +2666,8 @@ const backend = createOjtBackend(createClient, projectConfig);
         userName.value = user?.name || '';
         userRole.value = user?.role || '學員';
         syncUserNameField();
-        const password = document.getElementById('uf-password');
-        password.disabled = Boolean(user);
-        password.required = !user;
-        password.parentElement.classList.toggle('hidden', Boolean(user));
+        document.getElementById('uf-reissue-group').classList.toggle('hidden', Boolean(user));
+        document.querySelector('#form-user [type="submit"]').textContent = user ? '儲存' : '產生啟用碼';
         openModal('modal-user-form');
       }
 
@@ -2685,14 +2683,22 @@ const backend = createOjtBackend(createClient, projectConfig);
         const role = userRole.value;
         const name = role === '管理者' ? '' : userName.value.trim();
         const fields = { id, account, role, name };
-        if (!id) fields.password = document.getElementById('uf-password').value;
         authenticating = true;
         try {
-          await backend.securedAction(id ? 'edit-account' : 'create-account', fields);
+          if (id) {
+            await backend.securedAction('edit-account', fields);
+            closeModal('modal-user-form');
+            await reloadAccountTable();
+            showToast('帳號設定已儲存', 'success');
+          } else {
+            const reissue = document.getElementById('uf-reissue').checked;
+            const { results } = await backend.securedAction('issue-manual-activation', {...fields, reissue});
+            closeModal('modal-user-form');
+            updateActivationPeople();
+            showActivationResults(results);
+            openModal('modal-activation-codes');
+          }
           document.getElementById('form-user').reset();
-          closeModal('modal-user-form');
-          await reloadAccountTable();
-          showToast('帳號設定已儲存', 'success');
         } catch (error) {
           showToast(error.message, 'error');
         } finally {

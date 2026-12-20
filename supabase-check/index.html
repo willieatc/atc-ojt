@@ -871,7 +871,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 
   <div id="modal-activation-codes" data-dismiss-on-backdrop role="dialog" aria-modal="true" aria-labelledby="activation-codes-title" class="hidden fixed inset-0 z-[60] bg-[#2C241E]/50 flex items-center justify-center p-4">
     <div class="w-full max-w-md rounded-2xl bg-[#FDFCF9] border border-[#DFD9CE] shadow-xl max-h-[90vh] overflow-y-auto p-5 space-y-3 text-xs">
-      <h3 id="activation-codes-title" class="text-sm font-semibold">名冊帳號啟用碼</h3>
+      <h3 id="activation-codes-title" class="text-sm font-semibold">帳號啟用碼</h3>
       <p class="text-[#5C534A]">啟用碼有效 24 小時，只能使用一次。請個別交付。</p>
       <form id="form-issue-activation" class="space-y-2">
         <div class="flex flex-wrap items-center gap-2">
@@ -918,10 +918,10 @@ https://github.com/nodeca/pako/blob/main/LICENSE
             <option value="管理者">管理者</option>
           </select>
         </div>
-        <div>
-          <label for="uf-password" class="block text-xs font-medium text-[#5C534A] mb-1">登入密碼</label>
-          <input id="uf-password" type="password" minlength="6" maxlength="128" placeholder="至少 6 個字元" autocomplete="new-password" required class="w-full px-3 py-2 text-xs font-mono rounded-xl border border-[#D8D1C5] bg-white" />
-        </div>
+        <label id="uf-reissue-group" class="flex items-center gap-2 text-xs text-[#5C534A]">
+          <input id="uf-reissue" type="checkbox" class="accent-[#7A5438]" />
+          <span>重發相同代字、姓名與角色的啟用碼</span>
+        </label>
         <div class="flex justify-end gap-2 pt-2 border-t border-[#ECE7DD]">
           <button type="button" data-close-modal="modal-user-form" class="px-4 py-1.5 rounded-xl border border-[#D8D1C5] bg-white text-xs text-[#5C534A]">取消</button>
           <button type="submit" class="px-4 py-1.5 rounded-xl bg-[#3A2C22] text-[#FDFCF9] text-xs font-semibold">儲存帳號</button>
@@ -1333,6 +1333,6 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   <!-- Toast 容器 -->
   <div id="toast-container" class="fixed bottom-5 right-5 z-[70] flex flex-col gap-2 max-w-sm pointer-events-none"></div>
 
-  <script type="module" src="./app.js?v=activation-1"></script>
+  <script type="module" src="./app.js?v=activation-2"></script>
 </body>
 </html>
