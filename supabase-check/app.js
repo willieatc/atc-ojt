@@ -1,5 +1,5 @@
 import { createClient } from './sdk.js';
-import { createOjtBackend } from './ojt-data.js';
+import { createOjtBackend } from './ojt-data.js?v=activation-1';
 const projectConfig = await fetch(new URL('./project.json', import.meta.url)).then(response => {
   if (!response.ok) throw new Error('無法讀取 OJT 專案設定。');
   return response.json();
@@ -337,6 +337,13 @@ const backend = createOjtBackend(createClient, projectConfig);
       document.getElementById(id)?.classList.add('hidden');
       if (id === 'modal-unlock-history') pendingHistoricalTraineeStatus = null;
       if (id === 'modal-delete-confirm') pendingDeleteTarget = null;
+      if (id === 'modal-first-activation') document.getElementById('form-first-activation').reset();
+      if (id === 'modal-activation-codes') {
+        const output = document.getElementById('activation-issued-codes');
+        output.value = '';
+        output.classList.add('hidden');
+        document.getElementById('btn-copy-activation-codes').classList.add('hidden');
+      }
       if (id === 'modal-trainee-detail') {
         if (uiState.historyUnlocked && currentUser) {
           backend.securedAction('lock-archive', { traineeId: uiState.selectedTraineeId }).catch(() => {});
@@ -1739,6 +1746,43 @@ const backend = createOjtBackend(createClient, projectConfig);
         document.getElementById('pw-old').focus();
       }
 
+      const activationForm = document.getElementById('form-first-activation');
+      const activationError = document.getElementById('activation-error');
+      document.getElementById('btn-open-first-activation').addEventListener('click', () => {
+        activationForm.reset();
+        activationError.classList.add('hidden');
+        document.getElementById('activate-account').value = loginInitials.value;
+        openModal('modal-first-activation');
+        document.getElementById('activate-account').focus();
+      });
+      activationForm.addEventListener('submit', async e => {
+        e.preventDefault();
+        const account = document.getElementById('activate-account').value;
+        const password = document.getElementById('activate-password').value;
+        const submit = activationForm.querySelector('[type="submit"]');
+        activationError.classList.add('hidden');
+        if (password !== document.getElementById('activate-confirm').value) {
+          activationError.textContent = '兩次輸入的密碼不一致。';
+          activationError.classList.remove('hidden');
+          return;
+        }
+        submit.disabled = true;
+        authenticating = true;
+        try {
+          await backend.activate(account, document.getElementById('activate-code').value, password);
+          closeModal('modal-first-activation');
+          loginInitials.value = account;
+          document.getElementById('login-password').focus();
+          showToast('已設定密碼，請登入系統。', 'success');
+        } catch (error) {
+          activationError.textContent = error.message;
+          activationError.classList.remove('hidden');
+        } finally {
+          submit.disabled = false;
+          authenticating = false;
+        }
+      });
+
       document.getElementById('form-login').addEventListener('submit', async e => {
         e.preventDefault();
         if (currentUser || pendingPasswordUser || authenticating) return;
@@ -2800,6 +2844,59 @@ const backend = createOjtBackend(createClient, projectConfig);
         URL.revokeObjectURL(url);
       });
 
+      const activationRole = document.getElementById('issue-activation-role');
+      const activationPerson = document.getElementById('issue-activation-person');
+      const activationOutput = document.getElementById('activation-issued-codes');
+      const activationCopy = document.getElementById('btn-copy-activation-codes');
+      function updateActivationPeople() {
+        const people = activationRole.value === '學員'
+          ? appState.trainees.filter(person => !isHistoryTraineeStatus(person.status))
+          : appState.instructors.filter(person => (person.status || '在職') === '在職');
+        activationPerson.replaceChildren(new Option('選擇名冊人員', ''),
+          ...people.map(person => new Option(person.initials + ' ' + person.name, person.id)));
+      }
+      function showActivationResults(results) {
+        const explanations = {
+          existing: '已有登入帳號', pending: '已有待用啟用碼，可重新發行',
+          ambiguous: '現役名冊的代字重複', inactive: '目前不符合啟用條件'
+        };
+        activationOutput.value = results.map(row => row.error ||
+          [row.account, row.name, row.code || explanations[row.result]].filter(Boolean).join('  ')).join('\n');
+        activationOutput.classList.toggle('hidden', !results.length);
+        activationCopy.classList.toggle('hidden', !results.some(row => row.code));
+      }
+      document.getElementById('btn-manage-activation').addEventListener('click', () => {
+        if (!isAdministrator()) return;
+        updateActivationPeople();
+        openModal('modal-activation-codes');
+      });
+      activationRole.addEventListener('change', updateActivationPeople);
+      activationCopy.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(activationOutput.value);
+          showToast('已複製啟用碼及結果。', 'success');
+        } catch {
+          activationOutput.focus();
+          activationOutput.select();
+        }
+      });
+      document.getElementById('form-issue-activation').addEventListener('submit', async e => {
+        e.preventDefault();
+        if (!isAdministrator() || !activationPerson.value) return;
+        if (!window.confirm('要為此人員產生啟用碼嗎？重發會使先前的啟用碼失效。')) return;
+        authenticating = true;
+        try {
+          const { results } = await backend.securedAction('issue-activations', {
+            role: activationRole.value, ids: [activationPerson.value], reissue: true
+          });
+          showActivationResults(results);
+        } catch (error) {
+          showToast(error.message, 'error');
+        } finally {
+          authenticating = false;
+        }
+      });
+
       rosterUpload.addEventListener('click', async () => {
         if (!isAdministrator()) return;
         if (!rosterType.value) {
@@ -2813,8 +2910,28 @@ const backend = createOjtBackend(createClient, projectConfig);
         }
         const { role, rows } = pendingRoster;
         resetRosterUpload();
-        if (role === '學員') await importTraineeRoster(rows);
-        else await importInstructorRoster(rows);
+        const ids = role === '學員' ? await importTraineeRoster(rows) : await importInstructorRoster(rows);
+        if (!ids) return;
+        const results = [];
+        authenticating = true;
+        try {
+          for (let offset = 0; offset < ids.length; offset += 50) {
+            const batch = ids.slice(offset, offset + 50);
+            try {
+              const response = await backend.securedAction('issue-activations', { role, ids: batch });
+              results.push(...response.results);
+            } catch {
+              results.push({ error: '有 ' + batch.length + ' 筆未取得啟用碼。名冊已匯入，可從「啟用碼」重新發行。' });
+            }
+          }
+          activationRole.value = role;
+          updateActivationPeople();
+          closeModal('modal-roster-import');
+          showActivationResults(results);
+          openModal('modal-activation-codes');
+        } finally {
+          authenticating = false;
+        }
       });
 
       rosterFile.addEventListener('change', async () => {
@@ -2865,7 +2982,7 @@ const backend = createOjtBackend(createClient, projectConfig);
       });
 
       async function importTraineeRoster(rows) {
-        rows.forEach(row => {
+        const ids = rows.map(row => {
           const newId = crypto.randomUUID();
           appState.trainees.push({
             id: newId,
@@ -2882,16 +2999,19 @@ const backend = createOjtBackend(createClient, projectConfig);
             exams: {},
             counselingRecords: []
           });
+          return newId;
         });
         if (!await saveState()) return;
         refreshAllViews();
         showToast(`已成功匯入 ${rows.length} 筆學員名冊`, 'success');
+        return ids;
       }
 
       async function importInstructorRoster(rows) {
-        rows.forEach(row => {
+        const ids = rows.map(row => {
+          const id = crypto.randomUUID();
           appState.instructors.push({
-            id: crypto.randomUUID(),
+            id,
             initials: row.initials,
             name: row.name,
             empId: row.empId,
@@ -2899,10 +3019,12 @@ const backend = createOjtBackend(createClient, projectConfig);
             status: '在職',
             note: ''
           });
+          return id;
         });
         if (!await saveState()) return;
         refreshAllViews();
         showToast(`已成功匯入 ${rows.length} 筆教官名冊`, 'success');
+        return ids;
       }
 
       document.getElementById('btn-export-backup').addEventListener('click', () => {

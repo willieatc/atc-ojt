@@ -180,6 +180,9 @@ https://github.com/nodeca/pako/blob/main/LICENSE
           登入系統
         </button>
       </form>
+      <div class="bg-[#FDFCF9]/[0.72] px-5 pb-4 text-center">
+        <button id="btn-open-first-activation" type="button" class="text-xs font-semibold text-[#7A5438] underline underline-offset-4">首次啟用帳號</button>
+      </div>
     </div>
   </div>
 
@@ -468,6 +471,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
                 </select>
                 <input id="search-users" type="search" placeholder="搜尋代字、姓名或角色..."
                   class="px-3 py-1.5 text-xs rounded-xl border border-[#D8D1C5] bg-white text-[#2D2620] w-44 focus:outline-none focus:border-[#7A5438]" />
+                <button type="button" id="btn-manage-activation" class="px-3 py-1.5 rounded-xl border border-[#D8D1C5] bg-white text-xs font-semibold">啟用碼</button>
                 <button type="button" id="btn-add-user" class="px-3.5 py-1.5 rounded-xl bg-[#3A2C22] hover:bg-[#291F18] text-[#FDFCF9] text-xs font-semibold transition-colors">
                   新增帳號
                 </button>
@@ -837,6 +841,50 @@ https://github.com/nodeca/pako/blob/main/LICENSE
           <button type="submit" id="btn-if-submit" class="px-4 py-1.5 rounded-xl bg-[#46664E] text-[#FDFCF9] text-xs font-semibold">儲存教官</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <div id="modal-first-activation" data-dismiss-on-backdrop role="dialog" aria-modal="true" aria-labelledby="activation-title" class="hidden fixed inset-0 z-[60] bg-[#2C241E]/50 flex items-center justify-center p-4">
+    <div class="w-full max-w-sm rounded-2xl bg-[#FDFCF9] border border-[#DFD9CE] shadow-xl max-h-[90vh] overflow-y-auto p-5">
+      <h3 id="activation-title" class="mb-3 text-sm font-semibold">首次啟用帳號</h3>
+      <form id="form-first-activation" class="space-y-3 text-xs">
+        <label class="block">兩碼代字
+          <input id="activate-account" data-ascii-code type="text" pattern="[A-Za-z]{2}" required class="mt-1 w-full rounded-lg border border-[#D8D1C5] px-3 py-2 uppercase" />
+        </label>
+        <label class="block">啟用碼
+          <input id="activate-code" type="text" required maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false" class="mt-1 w-full rounded-lg border border-[#D8D1C5] px-3 py-2 font-mono" />
+        </label>
+        <label class="block">設定密碼
+          <input id="activate-password" type="password" required minlength="6" maxlength="128" autocomplete="new-password" class="mt-1 w-full rounded-lg border border-[#D8D1C5] px-3 py-2" />
+        </label>
+        <label class="block">確認密碼
+          <input id="activate-confirm" type="password" required minlength="6" maxlength="128" autocomplete="new-password" class="mt-1 w-full rounded-lg border border-[#D8D1C5] px-3 py-2" />
+        </label>
+        <p id="activation-error" role="alert" class="hidden text-[#8C372C]"></p>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" data-close-modal="modal-first-activation" class="rounded-lg border border-[#D8D1C5] px-3 py-2">取消</button>
+          <button type="submit" class="rounded-lg bg-[#7A5438] px-3 py-2 font-semibold text-white">設定密碼</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="modal-activation-codes" data-dismiss-on-backdrop role="dialog" aria-modal="true" aria-labelledby="activation-codes-title" class="hidden fixed inset-0 z-[60] bg-[#2C241E]/50 flex items-center justify-center p-4">
+    <div class="w-full max-w-md rounded-2xl bg-[#FDFCF9] border border-[#DFD9CE] shadow-xl max-h-[90vh] overflow-y-auto p-5 space-y-3 text-xs">
+      <h3 id="activation-codes-title" class="text-sm font-semibold">名冊帳號啟用碼</h3>
+      <p class="text-[#5C534A]">啟用碼有效 24 小時，只能使用一次。請個別交付。</p>
+      <form id="form-issue-activation" class="space-y-2">
+        <div class="flex flex-wrap items-center gap-2">
+          <select id="issue-activation-role" aria-label="名冊類型" class="rounded-lg border border-[#D8D1C5] px-2 py-2"><option>學員</option><option>指導教官</option></select>
+          <select id="issue-activation-person" required aria-label="名冊人員" class="min-w-0 flex-1 rounded-lg border border-[#D8D1C5] px-2 py-2"></select>
+          <button type="submit" class="rounded-lg bg-[#7A5438] px-3 py-2 text-white">產生／重發</button>
+        </div>
+      </form>
+      <textarea id="activation-issued-codes" aria-label="啟用碼及處理結果" readonly rows="5" class="hidden w-full rounded-lg border border-[#D8D1C5] px-3 py-2 font-mono"></textarea>
+      <div class="flex justify-end gap-2">
+        <button id="btn-copy-activation-codes" type="button" class="hidden rounded-lg border border-[#D8D1C5] px-3 py-2">複製</button>
+        <button type="button" data-close-modal="modal-activation-codes" class="rounded-lg border border-[#D8D1C5] px-3 py-2">關閉</button>
+      </div>
     </div>
   </div>
 
@@ -1285,6 +1333,6 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   <!-- Toast 容器 -->
   <div id="toast-container" class="fixed bottom-5 right-5 z-[70] flex flex-col gap-2 max-w-sm pointer-events-none"></div>
 
-  <script type="module" src="./app.js"></script>
+  <script type="module" src="./app.js?v=activation-1"></script>
 </body>
 </html>

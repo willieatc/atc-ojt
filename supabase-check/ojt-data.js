@@ -186,6 +186,10 @@ export function createOjtBackend(createClient, config) {
       return state;
     },
 
+    async activate(account, code, password) {
+      return authenticate({ action: 'redeem-activation', account, code, password });
+    },
+
     async securedAction(action, fields) {
       const { data, error } = await db.auth.getSession();
       if (error || !data.session) throw new Error('請重新登入。');
