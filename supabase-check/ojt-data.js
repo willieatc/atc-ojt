@@ -137,24 +137,38 @@ export function createOjtBackend(createClient, config) {
     }
   };
 
-  const scopeFor = draft => draft.recordId || '00000000-0000-0000-0000-000000000000';
+  const trainingScopes = { '職前訓練': 1, '強化訓練': 2, '調職訓練': 3, '補救訓練': 4 };
+  const scopeFor = draft => draft.recordId || `00000000-0000-0000-0000-00000000000${trainingScopes[draft.scopeType] || 0}`;
+  const draftTable = draft => !draft.recordId && trainingScopes[draft.scopeType]
+    ? 'ojt_training_record_drafts' : 'ojt_record_drafts';
   const recordDraftQuery = (query, draft) => query.eq('owner_id', draft.ownerId)
     .eq('trainee_id', draft.traineeId).eq('record_scope', scopeFor(draft));
 
   return {
     async readRecordDraft(draft) {
-      const query = db.from('ojt_record_drafts').select('body,revision');
+      const query = db.from(draftTable(draft)).select('body,revision');
       const { data, error } = await recordDraftQuery(query, draft).maybeSingle();
       if (error) throw new Error('無法讀取雲端草稿，請重試。');
       return data;
     },
 
-    async writeRecordDraft(draft, body) {
+    async writeRecordDraft(draft, body, adoptedType = '') {
       const revision = crypto.randomUUID();
-      const table = db.from('ojt_record_drafts');
+      if (adoptedType) {
+        const { error } = await db.rpc('ojt_adopt_training_record_draft', {
+          draft_trainee: draft.traineeId, old_revision: draft.revision,
+          training_type: adoptedType, new_revision: revision, draft_body: body
+        });
+        if (error) throw new Error('無法歸類舊草稿，請重新開啟表單。');
+        return revision;
+      }
+      const table = db.from(draftTable(draft));
+      const row = { trainee_id: draft.traineeId, body, revision };
+      if (draftTable(draft) === 'ojt_training_record_drafts') row.draft_training_type = draft.scopeType;
+      else row.record_id = draft.recordId || null;
       const query = draft.revision
         ? recordDraftQuery(table.update({ body, revision }), draft).eq('revision', draft.revision)
-        : table.insert({ trainee_id: draft.traineeId, record_id: draft.recordId || null, body, revision });
+        : table.insert(row);
       const { data, error } = await query.select('revision').maybeSingle();
       if (error?.code === '23505' || (!error && !data)) {
         throw new Error('草稿已在另一個頁面更新。請重新開啟表單。');
@@ -248,6 +262,9 @@ export function createOjtBackend(createClient, config) {
           })
           : await db.rpc('ojt_write_batch', { changes });
         if (error?.code === 'P0002') throw new Error('雲端草稿已變更，請重新開啟表單再儲存。');
+        if (draft && error?.code === '23505') {
+          throw new Error('同類訓練的週數已被其他人使用。草稿已保留，請重新登入並確認週數。');
+        }
         if (error?.code === 'P0001') throw new Error('資料已由其他人更新或此次操作未獲許可。請重新載入後再試。');
         if (error) throw new Error('無法儲存 OJT 資料。');
         raw = applyOjtChanges(raw, changes);

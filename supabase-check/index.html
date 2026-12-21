@@ -633,6 +633,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
           <p id="cf-subtitle" class="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
             <strong id="cf-trainee-name" class="text-base font-bold text-[#2D2620]"></strong>
             <span id="cf-trainee-cohort" class="text-[11px] text-[#7B7166]"></span>
+            <span id="cf-header-training-type" class="rounded-md bg-[#FDFCF9] px-2 py-0.5 text-[11px] font-medium text-[#5C534A]"></span>
             <span id="cf-header-instructor" class="hidden rounded-md bg-[#FDFCF9] px-2 py-0.5 text-[11px] font-medium text-[#5C534A]"></span>
           </p>
         </div>
@@ -649,6 +650,15 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       <form id="form-counseling" class="min-w-0 flex-1 overflow-y-auto p-5 space-y-5">
         <input id="cf-trainee-id" type="hidden" />
         <input id="cf-record-id" type="hidden" />
+        <div id="cf-training-type-group" class="hidden">
+          <label for="cf-training-type" class="block mb-1 text-xs font-medium text-[#5C534A]">確認在職訓練類型</label>
+          <select id="cf-training-type" class="rounded-xl border border-[#D8D1C5] bg-white px-3 py-2 text-sm">
+            <option value="">請選擇訓練類型</option>
+            <option value="強化訓練">強化訓練</option>
+            <option value="調職訓練">調職訓練</option>
+            <option value="補救訓練">補救訓練</option>
+          </select>
+        </div>
 
         <div class="rounded-xl border border-[#E5E0D6] bg-[#FAF8F3] p-4 space-y-3">
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
@@ -1350,6 +1360,6 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   <!-- Toast 容器 -->
   <div id="toast-container" class="fixed bottom-5 right-5 z-[70] flex flex-col gap-2 max-w-sm pointer-events-none"></div>
 
-  <script type="module" src="./app.js?v=training-form-712"></script>
+  <script type="module" src="./app.js?v=training-totals-1"></script>
 </body>
 </html>
