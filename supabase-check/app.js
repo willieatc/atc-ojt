@@ -1,5 +1,5 @@
 import { createClient } from './sdk.js';
-import { createOjtBackend } from './ojt-data.js?v=training-totals-1';
+import { createOjtBackend } from './ojt-data.js?v=training-rounds-1';
 const projectConfig = await fetch(new URL('./project.json', import.meta.url)).then(response => {
   if (!response.ok) throw new Error('無法讀取 OJT 專案設定。');
   return response.json();
@@ -144,15 +144,72 @@ const backend = createOjtBackend(createClient, projectConfig);
       return record.formVersion === '7-12' ? UNCLASSIFIED_TRAINING : '職前訓練';
     }
 
+    function trainingRound(value) {
+      const round = Number(value);
+      return Number.isInteger(round) && round >= 1 && round <= 999999 ? round : 1;
+    }
+
+    function latestTrainingType(trainee) {
+      const stored = trainee.trainingCycles?.lastType;
+      if (TRAINING_TYPES.includes(stored)) return stored;
+      const latest = [...(trainee.counselingRecords || [])].sort(compareRecordDates)[0];
+      return latest ? trainingTypeForRecord(latest) : '';
+    }
+
+    function trainingCycle(trainee, type) {
+      const saved = trainee.trainingCycles?.types?.[type];
+      const lastRecordRound = (trainee.counselingRecords || []).reduce((latest, record) =>
+        trainingTypeForRecord(record) === type ? Math.max(latest, trainingRound(record.trainingRound)) : latest, 1);
+      const round = Math.max(trainingRound(saved?.round), lastRecordRound);
+      const closed = saved ? saved.closed === true && trainingRound(saved.round) === round :
+        traineeStatusLabel(trainee.status) === '結訓' && latestTrainingType(trainee) === type;
+      return { round, closed };
+    }
+
+    function changeTraineeStatus(trainee, status) {
+      const current = traineeStatusLabel(trainee.status);
+      if (status === current) return true;
+      const types = { ...trainee.trainingCycles?.types };
+      let lastType = TRAINING_TYPES.includes(current) ? current : latestTrainingType(trainee);
+      if (current === '結訓' && TRAINING_TYPES.includes(status) && lastType === UNCLASSIFIED_TRAINING) {
+        showToast('請先到歷史紀錄確認上一份表 7-12 的訓練類型，再重新開始訓練。', 'error');
+        return false;
+      }
+      if ((status === '結訓' || current === '結訓') && TRAINING_TYPES.includes(lastType)) {
+        types[lastType] = { ...trainingCycle(trainee, lastType), closed: true };
+      }
+      if (TRAINING_TYPES.includes(status)) {
+        const cycle = trainingCycle(trainee, status);
+        const completed = cycle.closed || (current === '結訓' && lastType === status);
+        types[status] = { round: completed ? cycle.round + 1 : cycle.round, closed: false };
+        lastType = status;
+      }
+      trainee.trainingCycles = { lastType, types };
+      trainee.status = status;
+      return true;
+    }
+
+    function trainingRoundLabel(type, round) {
+      return `${type}・第 ${round} 次`;
+    }
+
+    function trainingRoundsShown(trainee, type) {
+      const rounds = new Set((trainee.counselingRecords || [])
+        .filter(record => trainingTypeForRecord(record) === type)
+        .map(record => trainingRound(record.trainingRound)));
+      if (type === traineeStatusLabel(trainee.status)) rounds.add(trainingCycle(trainee, type).round);
+      return [...rounds].sort((a, b) => a - b);
+    }
+
     function newRecordTrainingType(trainee) {
       const status = traineeStatusLabel(trainee.status);
       if (TRAINING_TYPES.includes(status)) return status;
-      const latest = [...(trainee.counselingRecords || [])].sort(compareRecordDates)[0];
-      return latest ? trainingTypeForRecord(latest) : '職前訓練';
+      return latestTrainingType(trainee) || '職前訓練';
     }
 
     function compareRecordDates(left, right) {
       return String(right.dateStart || '').localeCompare(String(left.dateStart || ''))
+        || trainingRound(right.trainingRound) - trainingRound(left.trainingRound)
         || right.week - left.week;
     }
 
@@ -169,10 +226,10 @@ const backend = createOjtBackend(createClient, projectConfig);
         : Math.max(0, (Number(record.hours) || 0) - previousHours);
     }
 
-    function trainingTotals(trainee, type) {
+    function trainingTotals(trainee, type, round) {
       let hours = 0;
       return (trainee.counselingRecords || [])
-        .filter(record => trainingTypeForRecord(record) === type)
+        .filter(record => trainingTypeForRecord(record) === type && trainingRound(record.trainingRound) === round)
         .sort(compareTrainingWeeks)
         .map(record => {
           const periodHours = weeklyTrainingHours(record, hours);
@@ -182,25 +239,25 @@ const backend = createOjtBackend(createClient, projectConfig);
     }
 
     function cumulativeForRecord(trainee, record) {
-      return trainingTotals(trainee, trainingTypeForRecord(record))
+      return trainingTotals(trainee, trainingTypeForRecord(record), trainingRound(record.trainingRound))
         .find(entry => entry.record.id === record.id)?.hours ?? (Number(record.hours) || 0);
     }
 
-    function nextTrainingWeek(trainee, type, recordId = '') {
-      const weeks = trainingTotals(trainee, type).filter(entry => entry.record.id !== recordId);
+    function nextTrainingWeek(trainee, type, round, recordId = '') {
+      const weeks = trainingTotals(trainee, type, round).filter(entry => entry.record.id !== recordId);
       return (weeks.at(-1)?.record.week || 0) + 1;
     }
 
     function renderTraineeTrainingTotals(trainee) {
-      return [...TRAINING_TYPES, UNCLASSIFIED_TRAINING].map(type => {
-        const entries = trainingTotals(trainee, type);
-        if (!entries.length && type !== traineeStatusLabel(trainee.status)) return '';
-        const hours = entries.at(-1)?.hours || 0;
-        return `<div data-training-total="${type}" class="flex flex-wrap items-baseline justify-between gap-x-2">
-          <span>${type}</span>
-          <span><strong class="font-mono text-[#2D2620]">${hours}</strong> 小時・輔導紀錄表 <strong class="font-mono text-[#2D2620]">${entries.length}</strong> 份</span>
-        </div>`;
-      }).filter(Boolean).join('') || '尚無輔導紀錄表';
+      return [...TRAINING_TYPES, UNCLASSIFIED_TRAINING].flatMap(type =>
+        trainingRoundsShown(trainee, type).map(round => {
+          const entries = trainingTotals(trainee, type, round);
+          const hours = entries.at(-1)?.hours || 0;
+          return `<div data-training-total="${type}" data-training-round="${round}" class="flex flex-wrap items-baseline justify-between gap-x-2">
+            <span>${trainingRoundLabel(type, round)}</span>
+            <span><strong class="font-mono text-[#2D2620]">${hours}</strong> 小時・輔導紀錄表 <strong class="font-mono text-[#2D2620]">${entries.length}</strong> 份</span>
+          </div>`;
+        })).join('') || '尚無輔導紀錄表';
     }
 
     function formatTraineeCohortAndExamYear(trainee) {
@@ -969,7 +1026,8 @@ const backend = createOjtBackend(createClient, projectConfig);
       }
 
       const recordHours = new Map([...TRAINING_TYPES, UNCLASSIFIED_TRAINING].flatMap(type =>
-        trainingTotals(tr, type).map(({ record, hours }) => [record.id, hours])));
+        trainingRoundsShown(tr, type).flatMap(round =>
+          trainingTotals(tr, type, round).map(({ record, hours }) => [record.id, hours]))));
       listEl.innerHTML = [...records].reverse().sort(compareRecordDates).map(rec => {
         const canEditRec = canWriteCounselingRecord(tr, rec);
         return `
@@ -977,7 +1035,7 @@ const backend = createOjtBackend(createClient, projectConfig);
             <div class="min-w-0 basis-56 grow space-y-1.5">
               <div class="flex flex-wrap items-center gap-2">
                 <span class="px-2.5 py-0.5 rounded-lg bg-[#7A5438] text-[#FDFCF9] font-mono text-xs font-semibold">第 ${rec.week} 週</span>
-                <span class="text-xs font-medium text-[#5C534A]">${trainingTypeForRecord(rec)}</span>
+                <span class="text-xs font-medium text-[#5C534A]">${trainingRoundLabel(trainingTypeForRecord(rec), trainingRound(rec.trainingRound))}</span>
                 <span class="text-xs font-mono text-[#5C534A]">${escapeHTML(rec.dateStart)} ~ ${escapeHTML(rec.dateEnd)}</span>
               </div>
               <div class="flex flex-wrap items-center gap-2">
@@ -1320,7 +1378,7 @@ const backend = createOjtBackend(createClient, projectConfig);
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
         link.href = url;
-        link.download = `OJT輔導紀錄表_${tr.initials}_${trainingTypeForRecord(rec)}_W${rec.week}.docx`;
+        link.download = `OJT輔導紀錄表_${tr.initials}_${trainingTypeForRecord(rec)}_第${trainingRound(rec.trainingRound)}次_W${rec.week}.docx`;
         document.body.appendChild(link);
         link.click();
         link.remove();
@@ -1397,7 +1455,7 @@ const backend = createOjtBackend(createClient, projectConfig);
     }
 
     function previousTrainingHours(trainee, type, candidate) {
-      const earlier = trainingTotals(trainee, type).filter(({ record }) =>
+      const earlier = trainingTotals(trainee, type, candidate.trainingRound).filter(({ record }) =>
         record.id !== candidate.id && compareTrainingWeeks(record, candidate) < 0
       );
       return roundHours(earlier.reduce((sum, entry) => sum + entry.periodHours, 0));
@@ -1407,6 +1465,7 @@ const backend = createOjtBackend(createClient, projectConfig);
       return {
         id: draft.recordId,
         trainingType: type,
+        trainingRound: draft.trainingRound,
         week: Number(document.getElementById('cf-week').value),
         dateStart: document.getElementById('cf-date-start').value,
         dateEnd: document.getElementById('cf-date-end').value
@@ -1437,7 +1496,7 @@ const backend = createOjtBackend(createClient, projectConfig);
       const periodHours = roundHours(matched.reduce((sum, entry) => sum + (hoursMap.get(entry.shiftCode)?.hours || 0), 0));
       hoursField.value = roundHours(prevHours + periodHours);
       hint.classList.remove('hidden');
-      hint.textContent = `${candidate.trainingType}・上週累計 ${prevHours}h ＋ 本週新增 ${periodHours}h（${matched.length} 班）＝ 累計 ${hoursField.value}h`
+      hint.textContent = `${trainingRoundLabel(candidate.trainingType, candidate.trainingRound)}・上週累計 ${prevHours}h ＋ 本週新增 ${periodHours}h（${matched.length} 班）＝ 累計 ${hoursField.value}h`
         + (dated.length === matched.length ? '' : `（已略過其他紀錄日期內的 ${dated.length - matched.length} 班）`);
     }
 
@@ -1464,6 +1523,7 @@ const backend = createOjtBackend(createClient, projectConfig);
       const trainee = appState.trainees.find(t => t.id === counselingDraft.traineeId);
       return {
         trainingType: type,
+        trainingRound: counselingDraft.trainingRound,
         previousHours: previousTrainingHours(trainee, type, counselorWeekInputs(counselingDraft, type)),
         fields: counselingDraftFields.map(key => document.getElementById('cf-' + key).value),
         ratings: Array.from(document.querySelectorAll('#cf-competencies-container [data-behavior-row]'),
@@ -1479,13 +1539,14 @@ const backend = createOjtBackend(createClient, projectConfig);
       }
       const chooser = document.getElementById('cf-training-type');
       if (!chooser.disabled && IN_SERVICE_STATUSES.includes(snapshot.trainingType)) chooser.value = snapshot.trainingType;
-      document.getElementById('cf-header-training-type').textContent = currentCounselingType();
+      document.getElementById('cf-header-training-type').textContent = trainingRoundLabel(currentCounselingType(), counselingDraft.trainingRound);
       counselingDraftFields.forEach((key, index) => {
         const field = document.getElementById('cf-' + key);
         if (!field.readOnly) field.value = snapshot.fields[index];
       });
       const hours = document.getElementById('cf-hours').value;
-      if (hours && snapshot.trainingType === currentCounselingType() && Number.isFinite(snapshot.previousHours)) {
+      if (hours && snapshot.trainingType === currentCounselingType()
+        && trainingRound(snapshot.trainingRound) === counselingDraft.trainingRound && Number.isFinite(snapshot.previousHours)) {
         const savedWeeklyHours = Math.max(0, Number(hours) - snapshot.previousHours);
         updateCounselingHoursPreview(savedWeeklyHours);
       }
@@ -1516,14 +1577,14 @@ const backend = createOjtBackend(createClient, projectConfig);
           }
           applyDraft(saved.body);
           draft.revision = saved.revision;
-        } else if (!draft.recordId && TRAINING_TYPES.includes(draft.scopeType)) {
+        } else if (!draft.recordId && draft.trainingRound === 1 && TRAINING_TYPES.includes(draft.scopeType)) {
           const legacy = await backend.readRecordDraft({ ...draft, scopeType: '' });
           if (counselingDraft !== draft) return;
           if (legacy && (!legacy.body.trainingType || legacy.body.trainingType === draft.scopeType)
             && window.confirm(`找到一份未標記類型的舊草稿。要歸入「${draft.scopeType}」並載入嗎？`)) {
             applyDraft(legacy.body);
             const trainee = appState.trainees.find(t => t.id === draft.traineeId);
-            document.getElementById('cf-week').value = nextTrainingWeek(trainee, draft.scopeType);
+            document.getElementById('cf-week').value = nextTrainingWeek(trainee, draft.scopeType, draft.trainingRound);
             updateCounselingHoursPreview();
             draft.revision = await backend.writeRecordDraft({ ...draft, scopeType: '', revision: legacy.revision },
               { base: '', ...snapshotCounselingForm() }, draft.scopeType);
@@ -1611,9 +1672,10 @@ const backend = createOjtBackend(createClient, projectConfig);
       chooser.disabled = !needsClassification;
       chooser.required = needsClassification;
       document.getElementById('cf-training-type-group').classList.toggle('hidden', !needsClassification);
-      document.getElementById('cf-header-training-type').textContent = trainingType;
+      const round = existing ? trainingRound(existing.trainingRound) : trainingCycle(tr, trainingType).round;
+      document.getElementById('cf-header-training-type').textContent = trainingRoundLabel(trainingType, round);
       counselingDraft = {
-        ownerId: currentUser.id, traineeId, recordId, formVersion, trainingType,
+        ownerId: currentUser.id, traineeId, recordId, formVersion, trainingType, trainingRound: round,
         scopeType: recordId || needsClassification ? '' : trainingType,
         base: '', revision: null, loaded: false
       };
@@ -1639,7 +1701,7 @@ const backend = createOjtBackend(createClient, projectConfig);
         document.getElementById('cf-schedule-hours-hint').classList.add('hidden');
         renderCounselingFormCompetencies(existing.ratings || {});
       } else {
-        const nextWeek = nextTrainingWeek(tr, trainingType);
+        const nextWeek = nextTrainingWeek(tr, trainingType, round);
         const loginInitials = currentUser?.initials?.trim().toUpperCase() || '';
         const hasActiveInstructorProfile = loginInitials && appState.instructors.some(inst =>
           inst.initials?.trim().toUpperCase() === loginInitials && inst.status !== '調職'
@@ -2529,7 +2591,7 @@ const backend = createOjtBackend(createClient, projectConfig);
         const previous = traineeStatusLabel(trainee.status);
         select.value = previous;
         if (status === previous || !confirmStatusChange(trainee.name, status)) return;
-        trainee.status = status;
+        if (!changeTraineeStatus(trainee, status)) return;
         if (!await saveState()) return;
         refreshAllViews();
         showToast(`學員狀態已更新為「${traineeStatusLabel(trainee.status)}」`, 'success');
@@ -2601,7 +2663,8 @@ const backend = createOjtBackend(createClient, projectConfig);
           if (tr) {
             if (status !== traineeStatusLabel(tr.status) &&
                 !confirmStatusChange(tr.name, traineeStatusLabel(status))) return;
-            Object.assign(tr, { initials, name, examYear, cohort, status, note, trainingStart, trainingEnd });
+            if (!changeTraineeStatus(tr, status)) return;
+            Object.assign(tr, { initials, name, examYear, cohort, note, trainingStart, trainingEnd });
           }
         } else {
           const newId = crypto.randomUUID();
@@ -2654,7 +2717,10 @@ const backend = createOjtBackend(createClient, projectConfig);
           if (pending) {
             const trainee = appState.trainees.find(t => t.id === traineeId);
             if (!trainee) return;
-            trainee.status = pending.status;
+            if (!changeTraineeStatus(trainee, pending.status)) {
+              await backend.securedAction('lock-archive', { traineeId }).catch(() => {});
+              return;
+            }
             if (!await saveState()) return;
             await backend.securedAction('lock-archive', { traineeId }).catch(() => {});
             refreshAllViews();
@@ -2702,10 +2768,10 @@ const backend = createOjtBackend(createClient, projectConfig);
         if (!draft) return;
         const trainee = appState.trainees.find(t => t.id === draft.traineeId);
         const type = currentCounselingType();
-        document.getElementById('cf-header-training-type').textContent = type;
-        document.getElementById('cf-week').value = nextTrainingWeek(trainee, type, draft.recordId);
+        document.getElementById('cf-header-training-type').textContent = trainingRoundLabel(type, draft.trainingRound);
+        document.getElementById('cf-week').value = nextTrainingWeek(trainee, type, draft.trainingRound, draft.recordId);
         const legacyRecord = (trainee.counselingRecords || []).find(record => record.id === draft.recordId);
-        const priorPeriod = legacyRecord && trainingTotals(trainee, trainingTypeForRecord(legacyRecord))
+        const priorPeriod = legacyRecord && trainingTotals(trainee, trainingTypeForRecord(legacyRecord), trainingRound(legacyRecord.trainingRound))
           .find(entry => entry.record.id === legacyRecord.id)?.periodHours;
         updateCounselingHoursPreview(priorPeriod);
       });
@@ -2776,8 +2842,8 @@ const backend = createOjtBackend(createClient, projectConfig);
         const candidate = counselorWeekInputs(draft, type);
         const { dateStart, dateEnd, week } = candidate;
         const weekChanged = !existing || existing.week !== week || trainingTypeForRecord(existing) !== type;
-        if (weekChanged && trainingTotals(tr, type).some(({ record }) => record.week === week && record.id !== recordId)) {
-          showToast(`${type}第 ${week} 週已有紀錄表，請確認週數。`, 'error');
+        if (weekChanged && trainingTotals(tr, type, draft.trainingRound).some(({ record }) => record.week === week && record.id !== recordId)) {
+          showToast(`${trainingRoundLabel(type, draft.trainingRound)}的第 ${week} 週已有紀錄表，請確認週數。`, 'error');
           document.getElementById('cf-week').focus();
           return;
         }
@@ -2793,6 +2859,7 @@ const backend = createOjtBackend(createClient, projectConfig);
         const payload = {
           id: recordId || crypto.randomUUID(),
           formVersion: draft.formVersion,
+          trainingRound: draft.trainingRound,
           ...(!existing || existing.formVersion === '7-12' || existing.trainingType || weekChanged
             ? { trainingType: type } : {}),
           examYear: document.getElementById('cf-exam-year').value.trim(),

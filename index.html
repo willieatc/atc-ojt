@@ -22348,7 +22348,7 @@ function shouldShowDeprecationWarning() {
 }
 if (shouldShowDeprecationWarning()) console.warn("\u26A0\uFE0F  Node.js 20 and below are deprecated and will no longer be supported in future versions of @supabase/supabase-js. Please upgrade to Node.js 22 or later. For more information, visit: https://github.com/orgs/supabase/discussions/45715");
 
-// ojt-writes.js?v=step-5
+// ojt-writes.js?v=training-rounds-1
 var tables = {
   trainees: ["ojt_trainees", "id"],
   instructors: ["ojt_instructors", "id"],
@@ -22379,6 +22379,7 @@ function serialize2(state, raw, actor, preserveAuthors) {
   }
   const traineesByInitials = /* @__PURE__ */ new Map();
   const originalRecordIds = new Set(raw.records.map((row) => row.id));
+  const storedCycles = new Map(raw.trainees.map((row) => [row.id, row.training_cycles]));
   for (const trainee of state.trainees) {
     const existing = traineesByInitials.get(trainee.initials);
     traineesByInitials.set(trainee.initials, existing === void 0 ? trainee.id : null);
@@ -22390,6 +22391,7 @@ function serialize2(state, raw, actor, preserveAuthors) {
       exam_year: trainee.examYear,
       cohort: trainee.cohort,
       notes: trainee.note || "",
+      training_cycles: trainee.trainingCycles ?? storedCycles.get(trainee.id) ?? {},
       employee_code: trainee.empId || null,
       training_start: trainee.trainingStart || null,
       training_end: trainee.trainingEnd || null
@@ -22523,7 +22525,7 @@ function applyOjtChanges(raw, changes) {
   return next;
 }
 
-// ojt-data.js?v=training-totals-1
+// ojt-data.js?v=training-rounds-1
 var sources = {
   trainees: "ojt_trainees",
   instructors: "ojt_instructors",
@@ -22552,6 +22554,7 @@ function projectOjtState(rows, defaults = {}) {
     examYear: row.exam_year,
     cohort: row.cohort,
     status: row.status,
+    trainingCycles: row.training_cycles || {},
     note: row.notes,
     empId: row.employee_code || "",
     trainingStart: row.training_start || "",
@@ -22656,8 +22659,19 @@ function createOjtBackend(createClient2, config) {
     }
   };
   const trainingScopes = { "\u8077\u524D\u8A13\u7DF4": 1, "\u5F37\u5316\u8A13\u7DF4": 2, "\u8ABF\u8077\u8A13\u7DF4": 3, "\u88DC\u6551\u8A13\u7DF4": 4 };
-  const scopeFor = (draft) => draft.recordId || `00000000-0000-0000-0000-00000000000${trainingScopes[draft.scopeType] || 0}`;
-  const draftTable = (draft) => !draft.recordId && trainingScopes[draft.scopeType] ? "ojt_training_record_drafts" : "ojt_record_drafts";
+  const hasRoundScope = (draft) => !draft.recordId && trainingScopes[draft.scopeType] && draft.trainingRound > 1;
+  const scopeFor = (draft) => {
+    if (draft.recordId) return draft.recordId;
+    const type = trainingScopes[draft.scopeType] || 0;
+    if (hasRoundScope(draft)) {
+      return `00000000-0000-0000-0001-${draft.trainingRound.toString(16).padStart(8, "0")}000${type}`;
+    }
+    return `00000000-0000-0000-0000-00000000000${type}`;
+  };
+  const draftTable = (draft) => {
+    if (hasRoundScope(draft)) return "ojt_training_round_drafts";
+    return !draft.recordId && trainingScopes[draft.scopeType] ? "ojt_training_record_drafts" : "ojt_record_drafts";
+  };
   const recordDraftQuery = (query, draft) => query.eq("owner_id", draft.ownerId).eq("trainee_id", draft.traineeId).eq("record_scope", scopeFor(draft));
   return {
     async readRecordDraft(draft) {
@@ -22679,10 +22693,12 @@ function createOjtBackend(createClient2, config) {
         if (error2) throw new Error("\u7121\u6CD5\u6B78\u985E\u820A\u8349\u7A3F\uFF0C\u8ACB\u91CD\u65B0\u958B\u555F\u8868\u55AE\u3002");
         return revision;
       }
-      const table = db.from(draftTable(draft));
+      const tableName = draftTable(draft);
+      const table = db.from(tableName);
       const row = { trainee_id: draft.traineeId, body, revision };
-      if (draftTable(draft) === "ojt_training_record_drafts") row.draft_training_type = draft.scopeType;
-      else row.record_id = draft.recordId || null;
+      if (tableName === "ojt_record_drafts") row.record_id = draft.recordId || null;
+      else row.draft_training_type = draft.scopeType;
+      if (tableName === "ojt_training_round_drafts") row.draft_training_round = draft.trainingRound;
       const query = draft.revision ? recordDraftQuery(table.update({ body, revision }), draft).eq("revision", draft.revision) : table.insert(row);
       const { data, error } = await query.select("revision").maybeSingle();
       if (error?.code === "23505" || !error && !data) {
@@ -22774,7 +22790,7 @@ function createOjtBackend(createClient2, config) {
         }) : await db.rpc("ojt_write_batch", { changes });
         if (error?.code === "P0002") throw new Error("\u96F2\u7AEF\u8349\u7A3F\u5DF2\u8B8A\u66F4\uFF0C\u8ACB\u91CD\u65B0\u958B\u555F\u8868\u55AE\u518D\u5132\u5B58\u3002");
         if (draft && error?.code === "23505") {
-          throw new Error("\u540C\u985E\u8A13\u7DF4\u7684\u9031\u6578\u5DF2\u88AB\u5176\u4ED6\u4EBA\u4F7F\u7528\u3002\u8349\u7A3F\u5DF2\u4FDD\u7559\uFF0C\u8ACB\u91CD\u65B0\u767B\u5165\u4E26\u78BA\u8A8D\u9031\u6578\u3002");
+          throw new Error("\u540C\u4E00\u6B21\u8A13\u7DF4\u7684\u9031\u6578\u5DF2\u88AB\u5176\u4ED6\u4EBA\u4F7F\u7528\u3002\u8349\u7A3F\u5DF2\u4FDD\u7559\uFF0C\u8ACB\u91CD\u65B0\u767B\u5165\u4E26\u78BA\u8A8D\u9031\u6578\u3002");
         }
         if (error?.code === "P0001") throw new Error("\u8CC7\u6599\u5DF2\u7531\u5176\u4ED6\u4EBA\u66F4\u65B0\u6216\u6B64\u6B21\u64CD\u4F5C\u672A\u7372\u8A31\u53EF\u3002\u8ACB\u91CD\u65B0\u8F09\u5165\u5F8C\u518D\u8A66\u3002");
         if (error) throw new Error("\u7121\u6CD5\u5132\u5B58 OJT \u8CC7\u6599\u3002");
@@ -22915,14 +22931,60 @@ function trainingTypeForRecord(record) {
   if (TRAINING_TYPES.includes(record.trainingType)) return record.trainingType;
   return record.formVersion === "7-12" ? UNCLASSIFIED_TRAINING : "\u8077\u524D\u8A13\u7DF4";
 }
+function trainingRound(value) {
+  const round = Number(value);
+  return Number.isInteger(round) && round >= 1 && round <= 999999 ? round : 1;
+}
+function latestTrainingType(trainee) {
+  const stored = trainee.trainingCycles?.lastType;
+  if (TRAINING_TYPES.includes(stored)) return stored;
+  const latest = [...trainee.counselingRecords || []].sort(compareRecordDates)[0];
+  return latest ? trainingTypeForRecord(latest) : "";
+}
+function trainingCycle(trainee, type) {
+  const saved = trainee.trainingCycles?.types?.[type];
+  const lastRecordRound = (trainee.counselingRecords || []).reduce((latest, record) => trainingTypeForRecord(record) === type ? Math.max(latest, trainingRound(record.trainingRound)) : latest, 1);
+  const round = Math.max(trainingRound(saved?.round), lastRecordRound);
+  const closed = saved ? saved.closed === true && trainingRound(saved.round) === round : traineeStatusLabel(trainee.status) === "\u7D50\u8A13" && latestTrainingType(trainee) === type;
+  return { round, closed };
+}
+function changeTraineeStatus(trainee, status) {
+  const current = traineeStatusLabel(trainee.status);
+  if (status === current) return true;
+  const types = { ...trainee.trainingCycles?.types };
+  let lastType = TRAINING_TYPES.includes(current) ? current : latestTrainingType(trainee);
+  if (current === "\u7D50\u8A13" && TRAINING_TYPES.includes(status) && lastType === UNCLASSIFIED_TRAINING) {
+    showToast("\u8ACB\u5148\u5230\u6B77\u53F2\u7D00\u9304\u78BA\u8A8D\u4E0A\u4E00\u4EFD\u8868 7-12 \u7684\u8A13\u7DF4\u985E\u578B\uFF0C\u518D\u91CD\u65B0\u958B\u59CB\u8A13\u7DF4\u3002", "error");
+    return false;
+  }
+  if ((status === "\u7D50\u8A13" || current === "\u7D50\u8A13") && TRAINING_TYPES.includes(lastType)) {
+    types[lastType] = { ...trainingCycle(trainee, lastType), closed: true };
+  }
+  if (TRAINING_TYPES.includes(status)) {
+    const cycle = trainingCycle(trainee, status);
+    const completed = cycle.closed || current === "\u7D50\u8A13" && lastType === status;
+    types[status] = { round: completed ? cycle.round + 1 : cycle.round, closed: false };
+    lastType = status;
+  }
+  trainee.trainingCycles = { lastType, types };
+  trainee.status = status;
+  return true;
+}
+function trainingRoundLabel(type, round) {
+  return `${type}\u30FB\u7B2C ${round} \u6B21`;
+}
+function trainingRoundsShown(trainee, type) {
+  const rounds = new Set((trainee.counselingRecords || []).filter((record) => trainingTypeForRecord(record) === type).map((record) => trainingRound(record.trainingRound)));
+  if (type === traineeStatusLabel(trainee.status)) rounds.add(trainingCycle(trainee, type).round);
+  return [...rounds].sort((a, b) => a - b);
+}
 function newRecordTrainingType(trainee) {
   const status = traineeStatusLabel(trainee.status);
   if (TRAINING_TYPES.includes(status)) return status;
-  const latest = [...trainee.counselingRecords || []].sort(compareRecordDates)[0];
-  return latest ? trainingTypeForRecord(latest) : "\u8077\u524D\u8A13\u7DF4";
+  return latestTrainingType(trainee) || "\u8077\u524D\u8A13\u7DF4";
 }
 function compareRecordDates(left, right) {
-  return String(right.dateStart || "").localeCompare(String(left.dateStart || "")) || right.week - left.week;
+  return String(right.dateStart || "").localeCompare(String(left.dateStart || "")) || trainingRound(right.trainingRound) - trainingRound(left.trainingRound) || right.week - left.week;
 }
 function compareTrainingWeeks(left, right) {
   return left.week - right.week || -compareRecordDates(left, right) || String(left.id).localeCompare(String(right.id));
@@ -22932,31 +22994,30 @@ function weeklyTrainingHours(record, previousHours) {
   const periodHours = raw != null && raw !== "" ? Number(raw) : NaN;
   return Number.isFinite(periodHours) && periodHours >= 0 ? periodHours : Math.max(0, (Number(record.hours) || 0) - previousHours);
 }
-function trainingTotals(trainee, type) {
+function trainingTotals(trainee, type, round) {
   let hours = 0;
-  return (trainee.counselingRecords || []).filter((record) => trainingTypeForRecord(record) === type).sort(compareTrainingWeeks).map((record) => {
+  return (trainee.counselingRecords || []).filter((record) => trainingTypeForRecord(record) === type && trainingRound(record.trainingRound) === round).sort(compareTrainingWeeks).map((record) => {
     const periodHours = weeklyTrainingHours(record, hours);
     hours = roundHours(hours + periodHours);
     return { record, periodHours, hours };
   });
 }
 function cumulativeForRecord(trainee, record) {
-  return trainingTotals(trainee, trainingTypeForRecord(record)).find((entry) => entry.record.id === record.id)?.hours ?? (Number(record.hours) || 0);
+  return trainingTotals(trainee, trainingTypeForRecord(record), trainingRound(record.trainingRound)).find((entry) => entry.record.id === record.id)?.hours ?? (Number(record.hours) || 0);
 }
-function nextTrainingWeek(trainee, type, recordId = "") {
-  const weeks = trainingTotals(trainee, type).filter((entry) => entry.record.id !== recordId);
+function nextTrainingWeek(trainee, type, round, recordId = "") {
+  const weeks = trainingTotals(trainee, type, round).filter((entry) => entry.record.id !== recordId);
   return (weeks.at(-1)?.record.week || 0) + 1;
 }
 function renderTraineeTrainingTotals(trainee) {
-  return [...TRAINING_TYPES, UNCLASSIFIED_TRAINING].map((type) => {
-    const entries = trainingTotals(trainee, type);
-    if (!entries.length && type !== traineeStatusLabel(trainee.status)) return "";
+  return [...TRAINING_TYPES, UNCLASSIFIED_TRAINING].flatMap((type) => trainingRoundsShown(trainee, type).map((round) => {
+    const entries = trainingTotals(trainee, type, round);
     const hours = entries.at(-1)?.hours || 0;
-    return `<div data-training-total="${type}" class="flex flex-wrap items-baseline justify-between gap-x-2">
-          <span>${type}</span>
-          <span><strong class="font-mono text-[#2D2620]">${hours}</strong> \u5C0F\u6642\u30FB\u8F14\u5C0E\u7D00\u9304\u8868 <strong class="font-mono text-[#2D2620]">${entries.length}</strong> \u4EFD</span>
-        </div>`;
-  }).filter(Boolean).join("") || "\u5C1A\u7121\u8F14\u5C0E\u7D00\u9304\u8868";
+    return `<div data-training-total="${type}" data-training-round="${round}" class="flex flex-wrap items-baseline justify-between gap-x-2">
+            <span>${trainingRoundLabel(type, round)}</span>
+            <span><strong class="font-mono text-[#2D2620]">${hours}</strong> \u5C0F\u6642\u30FB\u8F14\u5C0E\u7D00\u9304\u8868 <strong class="font-mono text-[#2D2620]">${entries.length}</strong> \u4EFD</span>
+          </div>`;
+  })).join("") || "\u5C1A\u7121\u8F14\u5C0E\u7D00\u9304\u8868";
 }
 function formatTraineeCohortAndExamYear(trainee) {
   const cohort = String(trainee.cohort ?? "").trim();
@@ -23609,7 +23670,7 @@ function renderTraineeRecordsList(tr, locked) {
     listEl.innerHTML = `<div class="rounded-xl border border-dashed border-[#D8D1C5] p-8 text-center text-xs text-[#7B7166]">\u5C1A\u7121\u5BE6\u52D9\u8A13\u7DF4\u8F14\u5C0E\u7D00\u9304\u8868\uFF0C\u8ACB\u9EDE\u64CA\u53F3\u4E0A\u89D2\u300C\u65B0\u589E\u8F14\u5C0E\u7D00\u9304\u8868\u300D\u5EFA\u7ACB\u3002</div>`;
     return;
   }
-  const recordHours = new Map([...TRAINING_TYPES, UNCLASSIFIED_TRAINING].flatMap((type) => trainingTotals(tr, type).map(({ record, hours }) => [record.id, hours])));
+  const recordHours = new Map([...TRAINING_TYPES, UNCLASSIFIED_TRAINING].flatMap((type) => trainingRoundsShown(tr, type).flatMap((round) => trainingTotals(tr, type, round).map(({ record, hours }) => [record.id, hours]))));
   listEl.innerHTML = [...records].reverse().sort(compareRecordDates).map((rec) => {
     const canEditRec = canWriteCounselingRecord(tr, rec);
     return `
@@ -23617,7 +23678,7 @@ function renderTraineeRecordsList(tr, locked) {
             <div class="min-w-0 basis-56 grow space-y-1.5">
               <div class="flex flex-wrap items-center gap-2">
                 <span class="px-2.5 py-0.5 rounded-lg bg-[#7A5438] text-[#FDFCF9] font-mono text-xs font-semibold">\u7B2C ${rec.week} \u9031</span>
-                <span class="text-xs font-medium text-[#5C534A]">${trainingTypeForRecord(rec)}</span>
+                <span class="text-xs font-medium text-[#5C534A]">${trainingRoundLabel(trainingTypeForRecord(rec), trainingRound(rec.trainingRound))}</span>
                 <span class="text-xs font-mono text-[#5C534A]">${escapeHTML(rec.dateStart)} ~ ${escapeHTML(rec.dateEnd)}</span>
               </div>
               <div class="flex flex-wrap items-center gap-2">
@@ -23942,7 +24003,7 @@ async function exportCounselingToWord() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `OJT\u8F14\u5C0E\u7D00\u9304\u8868_${tr.initials}_${trainingTypeForRecord(rec)}_W${rec.week}.docx`;
+    link.download = `OJT\u8F14\u5C0E\u7D00\u9304\u8868_${tr.initials}_${trainingTypeForRecord(rec)}_\u7B2C${trainingRound(rec.trainingRound)}\u6B21_W${rec.week}.docx`;
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -24012,7 +24073,7 @@ function currentCounselingType() {
   return chooser.disabled ? counselingDraft.trainingType : chooser.value || UNCLASSIFIED_TRAINING;
 }
 function previousTrainingHours(trainee, type, candidate) {
-  const earlier = trainingTotals(trainee, type).filter(
+  const earlier = trainingTotals(trainee, type, candidate.trainingRound).filter(
     ({ record }) => record.id !== candidate.id && compareTrainingWeeks(record, candidate) < 0
   );
   return roundHours(earlier.reduce((sum, entry) => sum + entry.periodHours, 0));
@@ -24021,6 +24082,7 @@ function counselorWeekInputs(draft, type) {
   return {
     id: draft.recordId,
     trainingType: type,
+    trainingRound: draft.trainingRound,
     week: Number(document.getElementById("cf-week").value),
     dateStart: document.getElementById("cf-date-start").value,
     dateEnd: document.getElementById("cf-date-end").value
@@ -24047,7 +24109,7 @@ function updateCounselingHoursPreview(weeklyOverride) {
   const periodHours = roundHours(matched.reduce((sum, entry) => sum + (hoursMap.get(entry.shiftCode)?.hours || 0), 0));
   hoursField.value = roundHours(prevHours + periodHours);
   hint.classList.remove("hidden");
-  hint.textContent = `${candidate.trainingType}\u30FB\u4E0A\u9031\u7D2F\u8A08 ${prevHours}h \uFF0B \u672C\u9031\u65B0\u589E ${periodHours}h\uFF08${matched.length} \u73ED\uFF09\uFF1D \u7D2F\u8A08 ${hoursField.value}h` + (dated.length === matched.length ? "" : `\uFF08\u5DF2\u7565\u904E\u5176\u4ED6\u7D00\u9304\u65E5\u671F\u5167\u7684 ${dated.length - matched.length} \u73ED\uFF09`);
+  hint.textContent = `${trainingRoundLabel(candidate.trainingType, candidate.trainingRound)}\u30FB\u4E0A\u9031\u7D2F\u8A08 ${prevHours}h \uFF0B \u672C\u9031\u65B0\u589E ${periodHours}h\uFF08${matched.length} \u73ED\uFF09\uFF1D \u7D2F\u8A08 ${hoursField.value}h` + (dated.length === matched.length ? "" : `\uFF08\u5DF2\u7565\u904E\u5176\u4ED6\u7D00\u9304\u65E5\u671F\u5167\u7684 ${dated.length - matched.length} \u73ED\uFF09`);
 }
 function updateCounselingHeaderInstructor() {
   const initials = document.getElementById("cf-instructor-initials").value.trim().toUpperCase();
@@ -24077,6 +24139,7 @@ function snapshotCounselingForm() {
   const trainee = appState.trainees.find((t) => t.id === counselingDraft.traineeId);
   return {
     trainingType: type,
+    trainingRound: counselingDraft.trainingRound,
     previousHours: previousTrainingHours(trainee, type, counselorWeekInputs(counselingDraft, type)),
     fields: counselingDraftFields.map((key) => document.getElementById("cf-" + key).value),
     ratings: Array.from(
@@ -24094,13 +24157,13 @@ function applyDraft(snapshot) {
   }
   const chooser = document.getElementById("cf-training-type");
   if (!chooser.disabled && IN_SERVICE_STATUSES.includes(snapshot.trainingType)) chooser.value = snapshot.trainingType;
-  document.getElementById("cf-header-training-type").textContent = currentCounselingType();
+  document.getElementById("cf-header-training-type").textContent = trainingRoundLabel(currentCounselingType(), counselingDraft.trainingRound);
   counselingDraftFields.forEach((key, index) => {
     const field = document.getElementById("cf-" + key);
     if (!field.readOnly) field.value = snapshot.fields[index];
   });
   const hours = document.getElementById("cf-hours").value;
-  if (hours && snapshot.trainingType === currentCounselingType() && Number.isFinite(snapshot.previousHours)) {
+  if (hours && snapshot.trainingType === currentCounselingType() && trainingRound(snapshot.trainingRound) === counselingDraft.trainingRound && Number.isFinite(snapshot.previousHours)) {
     const savedWeeklyHours = Math.max(0, Number(hours) - snapshot.previousHours);
     updateCounselingHoursPreview(savedWeeklyHours);
   }
@@ -24129,13 +24192,13 @@ async function loadCounselingDraft(draft) {
       }
       applyDraft(saved.body);
       draft.revision = saved.revision;
-    } else if (!draft.recordId && TRAINING_TYPES.includes(draft.scopeType)) {
+    } else if (!draft.recordId && draft.trainingRound === 1 && TRAINING_TYPES.includes(draft.scopeType)) {
       const legacy = await backend.readRecordDraft({ ...draft, scopeType: "" });
       if (counselingDraft !== draft) return;
       if (legacy && (!legacy.body.trainingType || legacy.body.trainingType === draft.scopeType) && window.confirm(`\u627E\u5230\u4E00\u4EFD\u672A\u6A19\u8A18\u985E\u578B\u7684\u820A\u8349\u7A3F\u3002\u8981\u6B78\u5165\u300C${draft.scopeType}\u300D\u4E26\u8F09\u5165\u55CE\uFF1F`)) {
         applyDraft(legacy.body);
         const trainee = appState.trainees.find((t) => t.id === draft.traineeId);
-        document.getElementById("cf-week").value = nextTrainingWeek(trainee, draft.scopeType);
+        document.getElementById("cf-week").value = nextTrainingWeek(trainee, draft.scopeType, draft.trainingRound);
         updateCounselingHoursPreview();
         draft.revision = await backend.writeRecordDraft(
           { ...draft, scopeType: "", revision: legacy.revision },
@@ -24220,13 +24283,15 @@ function openCounselingFormModal(traineeId, recordId = "") {
   chooser.disabled = !needsClassification;
   chooser.required = needsClassification;
   document.getElementById("cf-training-type-group").classList.toggle("hidden", !needsClassification);
-  document.getElementById("cf-header-training-type").textContent = trainingType;
+  const round = existing ? trainingRound(existing.trainingRound) : trainingCycle(tr, trainingType).round;
+  document.getElementById("cf-header-training-type").textContent = trainingRoundLabel(trainingType, round);
   counselingDraft = {
     ownerId: currentUser.id,
     traineeId,
     recordId,
     formVersion,
     trainingType,
+    trainingRound: round,
     scopeType: recordId || needsClassification ? "" : trainingType,
     base: "",
     revision: null,
@@ -24253,7 +24318,7 @@ function openCounselingFormModal(traineeId, recordId = "") {
     document.getElementById("cf-schedule-hours-hint").classList.add("hidden");
     renderCounselingFormCompetencies(existing.ratings || {});
   } else {
-    const nextWeek = nextTrainingWeek(tr, trainingType);
+    const nextWeek = nextTrainingWeek(tr, trainingType, round);
     const loginInitials = currentUser?.initials?.trim().toUpperCase() || "";
     const hasActiveInstructorProfile = loginInitials && appState.instructors.some(
       (inst) => inst.initials?.trim().toUpperCase() === loginInitials && inst.status !== "\u8ABF\u8077"
@@ -25083,7 +25148,7 @@ function bindAllEvents() {
     const previous = traineeStatusLabel(trainee.status);
     select.value = previous;
     if (status === previous || !confirmStatusChange(trainee.name, status)) return;
-    trainee.status = status;
+    if (!changeTraineeStatus(trainee, status)) return;
     if (!await saveState()) return;
     refreshAllViews();
     showToast(`\u5B78\u54E1\u72C0\u614B\u5DF2\u66F4\u65B0\u70BA\u300C${traineeStatusLabel(trainee.status)}\u300D`, "success");
@@ -25149,7 +25214,8 @@ function bindAllEvents() {
       const tr = appState.trainees.find((t) => t.id === id);
       if (tr) {
         if (status !== traineeStatusLabel(tr.status) && !confirmStatusChange(tr.name, traineeStatusLabel(status))) return;
-        Object.assign(tr, { initials, name, examYear, cohort, status, note, trainingStart, trainingEnd });
+        if (!changeTraineeStatus(tr, status)) return;
+        Object.assign(tr, { initials, name, examYear, cohort, note, trainingStart, trainingEnd });
       }
     } else {
       const newId = crypto.randomUUID();
@@ -25200,7 +25266,11 @@ function bindAllEvents() {
       if (pending) {
         const trainee = appState.trainees.find((t) => t.id === traineeId);
         if (!trainee) return;
-        trainee.status = pending.status;
+        if (!changeTraineeStatus(trainee, pending.status)) {
+          await backend.securedAction("lock-archive", { traineeId }).catch(() => {
+          });
+          return;
+        }
         if (!await saveState()) return;
         await backend.securedAction("lock-archive", { traineeId }).catch(() => {
         });
@@ -25246,10 +25316,10 @@ function bindAllEvents() {
     if (!draft) return;
     const trainee = appState.trainees.find((t) => t.id === draft.traineeId);
     const type = currentCounselingType();
-    document.getElementById("cf-header-training-type").textContent = type;
-    document.getElementById("cf-week").value = nextTrainingWeek(trainee, type, draft.recordId);
+    document.getElementById("cf-header-training-type").textContent = trainingRoundLabel(type, draft.trainingRound);
+    document.getElementById("cf-week").value = nextTrainingWeek(trainee, type, draft.trainingRound, draft.recordId);
     const legacyRecord = (trainee.counselingRecords || []).find((record) => record.id === draft.recordId);
-    const priorPeriod = legacyRecord && trainingTotals(trainee, trainingTypeForRecord(legacyRecord)).find((entry) => entry.record.id === legacyRecord.id)?.periodHours;
+    const priorPeriod = legacyRecord && trainingTotals(trainee, trainingTypeForRecord(legacyRecord), trainingRound(legacyRecord.trainingRound)).find((entry) => entry.record.id === legacyRecord.id)?.periodHours;
     updateCounselingHoursPreview(priorPeriod);
   });
   document.getElementById("cf-week").addEventListener("change", updateCounselingHoursPreview);
@@ -25317,8 +25387,8 @@ function bindAllEvents() {
     const candidate = counselorWeekInputs(draft, type);
     const { dateStart, dateEnd, week } = candidate;
     const weekChanged = !existing || existing.week !== week || trainingTypeForRecord(existing) !== type;
-    if (weekChanged && trainingTotals(tr, type).some(({ record }) => record.week === week && record.id !== recordId)) {
-      showToast(`${type}\u7B2C ${week} \u9031\u5DF2\u6709\u7D00\u9304\u8868\uFF0C\u8ACB\u78BA\u8A8D\u9031\u6578\u3002`, "error");
+    if (weekChanged && trainingTotals(tr, type, draft.trainingRound).some(({ record }) => record.week === week && record.id !== recordId)) {
+      showToast(`${trainingRoundLabel(type, draft.trainingRound)}\u7684\u7B2C ${week} \u9031\u5DF2\u6709\u7D00\u9304\u8868\uFF0C\u8ACB\u78BA\u8A8D\u9031\u6578\u3002`, "error");
       document.getElementById("cf-week").focus();
       return;
     }
@@ -25333,6 +25403,7 @@ function bindAllEvents() {
     const payload = {
       id: recordId || crypto.randomUUID(),
       formVersion: draft.formVersion,
+      trainingRound: draft.trainingRound,
       ...!existing || existing.formVersion === "7-12" || existing.trainingType || weekChanged ? { trainingType: type } : {},
       examYear: document.getElementById("cf-exam-year").value.trim(),
       week,

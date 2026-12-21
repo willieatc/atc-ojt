@@ -30,6 +30,7 @@ function serialize(state, raw, actor, preserveAuthors) {
   }
   const traineesByInitials = new Map();
   const originalRecordIds = new Set(raw.records.map(row => row.id));
+  const storedCycles = new Map(raw.trainees.map(row => [row.id, row.training_cycles]));
 
   for (const trainee of state.trainees) {
     const existing = traineesByInitials.get(trainee.initials);
@@ -37,6 +38,7 @@ function serialize(state, raw, actor, preserveAuthors) {
     rows.trainees.push({
       id: trainee.id, initials: trainee.initials, name: trainee.name, status: trainee.status,
       exam_year: trainee.examYear, cohort: trainee.cohort, notes: trainee.note || '',
+      training_cycles: trainee.trainingCycles ?? storedCycles.get(trainee.id) ?? {},
       employee_code: trainee.empId || null, training_start: trainee.trainingStart || null,
       training_end: trainee.trainingEnd || null
     });

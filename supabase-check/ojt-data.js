@@ -1,4 +1,4 @@
-import { computeOjtChanges, applyOjtChanges } from './ojt-writes.js?v=step-5';
+import { computeOjtChanges, applyOjtChanges } from './ojt-writes.js?v=training-rounds-1';
 
 const sources = {
   trainees: 'ojt_trainees',
@@ -30,6 +30,7 @@ export function projectOjtState(rows, defaults = {}) {
     examYear: row.exam_year,
     cohort: row.cohort,
     status: row.status,
+    trainingCycles: row.training_cycles || {},
     note: row.notes,
     empId: row.employee_code || '',
     trainingStart: row.training_start || '',
@@ -138,9 +139,19 @@ export function createOjtBackend(createClient, config) {
   };
 
   const trainingScopes = { '職前訓練': 1, '強化訓練': 2, '調職訓練': 3, '補救訓練': 4 };
-  const scopeFor = draft => draft.recordId || `00000000-0000-0000-0000-00000000000${trainingScopes[draft.scopeType] || 0}`;
-  const draftTable = draft => !draft.recordId && trainingScopes[draft.scopeType]
-    ? 'ojt_training_record_drafts' : 'ojt_record_drafts';
+  const hasRoundScope = draft => !draft.recordId && trainingScopes[draft.scopeType] && draft.trainingRound > 1;
+  const scopeFor = draft => {
+    if (draft.recordId) return draft.recordId;
+    const type = trainingScopes[draft.scopeType] || 0;
+    if (hasRoundScope(draft)) {
+      return `00000000-0000-0000-0001-${draft.trainingRound.toString(16).padStart(8, '0')}000${type}`;
+    }
+    return `00000000-0000-0000-0000-00000000000${type}`;
+  };
+  const draftTable = draft => {
+    if (hasRoundScope(draft)) return 'ojt_training_round_drafts';
+    return !draft.recordId && trainingScopes[draft.scopeType] ? 'ojt_training_record_drafts' : 'ojt_record_drafts';
+  };
   const recordDraftQuery = (query, draft) => query.eq('owner_id', draft.ownerId)
     .eq('trainee_id', draft.traineeId).eq('record_scope', scopeFor(draft));
 
@@ -162,10 +173,12 @@ export function createOjtBackend(createClient, config) {
         if (error) throw new Error('無法歸類舊草稿，請重新開啟表單。');
         return revision;
       }
-      const table = db.from(draftTable(draft));
+      const tableName = draftTable(draft);
+      const table = db.from(tableName);
       const row = { trainee_id: draft.traineeId, body, revision };
-      if (draftTable(draft) === 'ojt_training_record_drafts') row.draft_training_type = draft.scopeType;
-      else row.record_id = draft.recordId || null;
+      if (tableName === 'ojt_record_drafts') row.record_id = draft.recordId || null;
+      else row.draft_training_type = draft.scopeType;
+      if (tableName === 'ojt_training_round_drafts') row.draft_training_round = draft.trainingRound;
       const query = draft.revision
         ? recordDraftQuery(table.update({ body, revision }), draft).eq('revision', draft.revision)
         : table.insert(row);
@@ -263,7 +276,7 @@ export function createOjtBackend(createClient, config) {
           : await db.rpc('ojt_write_batch', { changes });
         if (error?.code === 'P0002') throw new Error('雲端草稿已變更，請重新開啟表單再儲存。');
         if (draft && error?.code === '23505') {
-          throw new Error('同類訓練的週數已被其他人使用。草稿已保留，請重新登入並確認週數。');
+          throw new Error('同一次訓練的週數已被其他人使用。草稿已保留，請重新登入並確認週數。');
         }
         if (error?.code === 'P0001') throw new Error('資料已由其他人更新或此次操作未獲許可。請重新載入後再試。');
         if (error) throw new Error('無法儲存 OJT 資料。');
