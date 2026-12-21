@@ -137,7 +137,32 @@ export function createOjtBackend(createClient, config) {
     }
   };
 
+  const scopeFor = draft => draft.recordId || '00000000-0000-0000-0000-000000000000';
+  const recordDraftQuery = (query, draft) => query.eq('owner_id', draft.ownerId)
+    .eq('trainee_id', draft.traineeId).eq('record_scope', scopeFor(draft));
+
   return {
+    async readRecordDraft(draft) {
+      const query = db.from('ojt_record_drafts').select('body,revision');
+      const { data, error } = await recordDraftQuery(query, draft).maybeSingle();
+      if (error) throw new Error('無法讀取雲端草稿，請重試。');
+      return data;
+    },
+
+    async writeRecordDraft(draft, body) {
+      const revision = crypto.randomUUID();
+      const table = db.from('ojt_record_drafts');
+      const query = draft.revision
+        ? recordDraftQuery(table.update({ body, revision }), draft).eq('revision', draft.revision)
+        : table.insert({ trainee_id: draft.traineeId, record_id: draft.recordId || null, body, revision });
+      const { data, error } = await query.select('revision').maybeSingle();
+      if (error?.code === '23505' || (!error && !data)) {
+        throw new Error('草稿已在另一個頁面更新。請重新開啟表單。');
+      }
+      if (error) throw new Error('雲端草稿儲存失敗，請重試。');
+      return data.revision;
+    },
+
     async signIn(account, password) {
       const session = await authenticate({ action: 'sign-in', account, password });
       const { data, error } = await db.auth.setSession({
@@ -213,11 +238,16 @@ export function createOjtBackend(createClient, config) {
       if (error) throw new Error('無法還原，請確認備份檔及資料庫連線後再試。');
     },
 
-    async writeState(state, profile) {
+    async writeState(state, profile, draft = null) {
       if (!raw || !baseline || !profile?.passwordChanged) throw new Error('請重新登入後再試。');
       const changes = computeOjtChanges(baseline, state, raw, profile);
-      if (changes.length) {
-        const { error } = await db.rpc('ojt_write_batch', { changes });
+      if (draft || changes.length) {
+        const { error } = draft
+          ? await db.rpc('ojt_publish_record_draft', {
+            changes, draft_trainee: draft.traineeId, draft_scope: scopeFor(draft), draft_revision: draft.revision
+          })
+          : await db.rpc('ojt_write_batch', { changes });
+        if (error?.code === 'P0002') throw new Error('雲端草稿已變更，請重新開啟表單再儲存。');
         if (error?.code === 'P0001') throw new Error('資料已由其他人更新或此次操作未獲許可。請重新載入後再試。');
         if (error) throw new Error('無法儲存 OJT 資料。');
         raw = applyOjtChanges(raw, changes);

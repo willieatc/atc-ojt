@@ -179,9 +179,6 @@ https://github.com/nodeca/pako/blob/main/LICENSE
           登入系統
         </button>
       </form>
-      <div class="bg-[#FDFCF9]/[0.72] px-5 pb-4 text-center">
-        <button id="btn-open-first-activation" type="button" class="text-xs font-semibold text-[#7A5438] underline underline-offset-4">首次啟用帳號</button>
-      </div>
     </div>
   </div>
 
@@ -470,7 +467,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
                 </select>
                 <input id="search-users" type="search" placeholder="搜尋代字、姓名或角色..."
                   class="px-3 py-1.5 text-xs rounded-xl border border-[#D8D1C5] bg-white text-[#2D2620] w-44 focus:outline-none focus:border-[#7A5438]" />
-                <button type="button" id="btn-manage-activation" class="px-3 py-1.5 rounded-xl border border-[#D8D1C5] bg-white text-xs font-semibold">啟用碼</button>
+                <button type="button" id="btn-manage-initial-passwords" class="px-3 py-1.5 rounded-xl border border-[#D8D1C5] bg-white text-xs font-semibold">初始密碼</button>
                 <button type="button" id="btn-add-user" class="px-3.5 py-1.5 rounded-xl bg-[#3A2C22] hover:bg-[#291F18] text-[#FDFCF9] text-xs font-semibold transition-colors">
                   新增帳號
                 </button>
@@ -582,10 +579,6 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         </div>
         <div class="grid grid-cols-2 gap-3">
           <div>
-            <label for="tf-emp-id" class="block text-xs font-medium text-[#5C534A] mb-1">員工編號</label>
-            <input id="tf-emp-id" type="text" inputmode="numeric" autocomplete="off" data-employee-code pattern="[0-9]{1,4}" class="w-full px-3 py-2 text-xs font-mono rounded-xl border border-[#D8D1C5] bg-white" />
-          </div>
-          <div>
             <label for="tf-exam-year" class="block text-xs font-medium text-[#5C534A] mb-1">特考年份</label>
             <input id="tf-exam-year" type="text" required class="w-full px-3 py-2 text-xs rounded-xl border border-[#D8D1C5] bg-white" />
           </div>
@@ -638,6 +631,10 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         </div>
       </div>
 
+      <div class="flex flex-wrap items-center gap-2 border-b border-[#ECE7DD] bg-[#F8F6F1] px-5 py-2 text-xs">
+        <p id="cf-draft-status" class="text-[#5C534A]" role="status"></p>
+        <button id="cf-draft-retry" type="button" class="hidden font-semibold text-[#7A5438] underline">重試同步</button>
+      </div>
       <div class="counseling-scroll-layout flex min-h-0 flex-1">
       <form id="form-counseling" class="min-w-0 flex-1 overflow-y-auto p-5 space-y-5">
         <input id="cf-trainee-id" type="hidden" />
@@ -828,10 +825,6 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         </div>
         <div class="grid grid-cols-2 gap-3">
           <div>
-            <label for="if-emp-id" class="block text-xs font-medium text-[#5C534A] mb-1">員工編號</label>
-            <input id="if-emp-id" type="text" inputmode="numeric" autocomplete="off" data-employee-code pattern="[0-9]{1,4}" class="w-full px-3 py-2 text-xs font-mono rounded-xl border border-[#D8D1C5] bg-white" />
-          </div>
-          <div>
             <label for="if-cohort" class="block text-xs font-medium text-[#5C534A] mb-1">期別</label>
             <input id="if-cohort" type="text" class="w-full px-3 py-2 text-xs rounded-xl border border-[#D8D1C5] bg-white" />
           </div>
@@ -885,21 +878,21 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     </div>
   </div>
 
-  <div id="modal-activation-codes" data-dismiss-on-backdrop role="dialog" aria-modal="true" aria-labelledby="activation-codes-title" class="hidden fixed inset-0 z-[60] bg-[#2C241E]/50 flex items-center justify-center p-4">
+  <div id="modal-initial-passwords" data-dismiss-on-backdrop role="dialog" aria-modal="true" aria-labelledby="initial-passwords-title" class="hidden fixed inset-0 z-[60] bg-[#2C241E]/50 flex items-center justify-center p-4">
     <div class="w-full max-w-md rounded-2xl bg-[#FDFCF9] border border-[#DFD9CE] shadow-xl max-h-[90vh] overflow-y-auto p-5 space-y-3 text-xs">
-      <h3 id="activation-codes-title" class="text-sm font-semibold">帳號啟用碼</h3>
-      <p class="text-[#5C534A]">啟用碼有效 24 小時，只能使用一次。請個別交付。</p>
-      <form id="form-issue-activation" class="space-y-2">
+      <h3 id="initial-passwords-title" class="text-sm font-semibold">帳號與初始密碼</h3>
+      <p class="text-[#5C534A]">初始密碼只在建立帳號時顯示。請個別交付，使用者首次登入後須更改密碼。</p>
+      <form id="form-provision-roster-account" class="space-y-2">
         <div class="flex flex-wrap items-center gap-2">
-          <select id="issue-activation-role" aria-label="名冊類型" class="rounded-lg border border-[#D8D1C5] px-2 py-2"><option>學員</option><option>指導教官</option></select>
-          <select id="issue-activation-person" required aria-label="名冊人員" class="min-w-0 flex-1 rounded-lg border border-[#D8D1C5] px-2 py-2"></select>
-          <button type="submit" class="rounded-lg bg-[#7A5438] px-3 py-2 text-white">產生／重發</button>
+          <select id="provision-role" aria-label="名冊類型" class="rounded-lg border border-[#D8D1C5] px-2 py-2"><option>學員</option><option>指導教官</option></select>
+          <select id="provision-person" required aria-label="名冊人員" class="min-w-0 flex-1 rounded-lg border border-[#D8D1C5] px-2 py-2"></select>
+          <button type="submit" class="rounded-lg bg-[#7A5438] px-3 py-2 text-white">建立帳號</button>
         </div>
       </form>
-      <textarea id="activation-issued-codes" aria-label="啟用碼及處理結果" readonly rows="5" class="hidden w-full rounded-lg border border-[#D8D1C5] px-3 py-2 font-mono"></textarea>
+      <textarea id="provisioned-accounts" aria-label="帳號、初始密碼及處理結果" readonly rows="5" class="hidden w-full rounded-lg border border-[#D8D1C5] px-3 py-2 font-mono"></textarea>
       <div class="flex justify-end gap-2">
-        <button id="btn-copy-activation-codes" type="button" class="hidden rounded-lg border border-[#D8D1C5] px-3 py-2">複製</button>
-        <button type="button" data-close-modal="modal-activation-codes" class="rounded-lg border border-[#D8D1C5] px-3 py-2">關閉</button>
+        <button id="btn-copy-initial-passwords" type="button" class="hidden rounded-lg border border-[#D8D1C5] px-3 py-2">複製</button>
+        <button type="button" data-close-modal="modal-initial-passwords" class="rounded-lg border border-[#D8D1C5] px-3 py-2">關閉</button>
       </div>
     </div>
   </div>
@@ -934,10 +927,6 @@ https://github.com/nodeca/pako/blob/main/LICENSE
             <option value="管理者">管理者</option>
           </select>
         </div>
-        <label id="uf-reissue-group" class="flex items-center gap-2 text-xs text-[#5C534A]">
-          <input id="uf-reissue" type="checkbox" class="accent-[#7A5438]" />
-          <span>重發相同代字、姓名與角色的啟用碼</span>
-        </label>
         <div class="flex justify-end gap-2 pt-2 border-t border-[#ECE7DD]">
           <button type="button" data-close-modal="modal-user-form" class="px-4 py-1.5 rounded-xl border border-[#D8D1C5] bg-white text-xs text-[#5C534A]">取消</button>
           <button type="submit" class="px-4 py-1.5 rounded-xl bg-[#3A2C22] text-[#FDFCF9] text-xs font-semibold">儲存帳號</button>
@@ -22514,7 +22503,7 @@ function applyOjtChanges(raw, changes) {
   return next;
 }
 
-// ojt-data.js?v=step-5
+// ojt-data.js?v=draft-1
 var sources = {
   trainees: "ojt_trainees",
   instructors: "ojt_instructors",
@@ -22646,7 +22635,26 @@ function createOjtBackend(createClient2, config) {
       if (data.length < pageSize) return items;
     }
   };
+  const scopeFor = (draft) => draft.recordId || "00000000-0000-0000-0000-000000000000";
+  const recordDraftQuery = (query, draft) => query.eq("owner_id", draft.ownerId).eq("trainee_id", draft.traineeId).eq("record_scope", scopeFor(draft));
   return {
+    async readRecordDraft(draft) {
+      const query = db.from("ojt_record_drafts").select("body,revision");
+      const { data, error } = await recordDraftQuery(query, draft).maybeSingle();
+      if (error) throw new Error("\u7121\u6CD5\u8B80\u53D6\u96F2\u7AEF\u8349\u7A3F\uFF0C\u8ACB\u91CD\u8A66\u3002");
+      return data;
+    },
+    async writeRecordDraft(draft, body) {
+      const revision = crypto.randomUUID();
+      const table = db.from("ojt_record_drafts");
+      const query = draft.revision ? recordDraftQuery(table.update({ body, revision }), draft).eq("revision", draft.revision) : table.insert({ trainee_id: draft.traineeId, record_id: draft.recordId || null, body, revision });
+      const { data, error } = await query.select("revision").maybeSingle();
+      if (error?.code === "23505" || !error && !data) {
+        throw new Error("\u8349\u7A3F\u5DF2\u5728\u53E6\u4E00\u500B\u9801\u9762\u66F4\u65B0\u3002\u8ACB\u91CD\u65B0\u958B\u555F\u8868\u55AE\u3002");
+      }
+      if (error) throw new Error("\u96F2\u7AEF\u8349\u7A3F\u5132\u5B58\u5931\u6557\uFF0C\u8ACB\u91CD\u8A66\u3002");
+      return data.revision;
+    },
     async signIn(account, password) {
       const session = await authenticate({ action: "sign-in", account, password });
       const { data, error } = await db.auth.setSession({
@@ -22718,11 +22726,17 @@ function createOjtBackend(createClient2, config) {
       if (error?.code === "P0002") throw new Error("\u5099\u4EFD\u8207\u5DF2\u7D81\u5B9A\u7684\u5E33\u865F\u6216\u5F85\u7528\u555F\u7528\u78BC\u885D\u7A81\uFF0C\u672A\u9032\u884C\u9084\u539F\u3002");
       if (error) throw new Error("\u7121\u6CD5\u9084\u539F\uFF0C\u8ACB\u78BA\u8A8D\u5099\u4EFD\u6A94\u53CA\u8CC7\u6599\u5EAB\u9023\u7DDA\u5F8C\u518D\u8A66\u3002");
     },
-    async writeState(state, profile) {
+    async writeState(state, profile, draft = null) {
       if (!raw || !baseline || !profile?.passwordChanged) throw new Error("\u8ACB\u91CD\u65B0\u767B\u5165\u5F8C\u518D\u8A66\u3002");
       const changes = computeOjtChanges(baseline, state, raw, profile);
-      if (changes.length) {
-        const { error } = await db.rpc("ojt_write_batch", { changes });
+      if (draft || changes.length) {
+        const { error } = draft ? await db.rpc("ojt_publish_record_draft", {
+          changes,
+          draft_trainee: draft.traineeId,
+          draft_scope: scopeFor(draft),
+          draft_revision: draft.revision
+        }) : await db.rpc("ojt_write_batch", { changes });
+        if (error?.code === "P0002") throw new Error("\u96F2\u7AEF\u8349\u7A3F\u5DF2\u8B8A\u66F4\uFF0C\u8ACB\u91CD\u65B0\u958B\u555F\u8868\u55AE\u518D\u5132\u5B58\u3002");
         if (error?.code === "P0001") throw new Error("\u8CC7\u6599\u5DF2\u7531\u5176\u4ED6\u4EBA\u66F4\u65B0\u6216\u6B64\u6B21\u64CD\u4F5C\u672A\u7372\u8A31\u53EF\u3002\u8ACB\u91CD\u65B0\u8F09\u5165\u5F8C\u518D\u8A66\u3002");
         if (error) throw new Error("\u7121\u6CD5\u5132\u5B58 OJT \u8CC7\u6599\u3002");
         raw = applyOjtChanges(raw, changes);
@@ -22989,11 +23003,11 @@ function formatLoginAccount(value) {
   const uppercase = value.trim().toUpperCase();
   return uppercase === "ADMIN" ? "admin" : uppercase;
 }
-async function saveState() {
+async function saveState(draft = null) {
   if (saving || !currentUser) return false;
   saving = true;
   try {
-    await backend.writeState(appState, currentUser);
+    await backend.writeState(appState, currentUser, draft);
     committedState = structuredClone(appState);
     return true;
   } catch (error) {
@@ -23027,13 +23041,24 @@ function closeModal(id) {
   if (id === "modal-unlock-history") pendingHistoricalTraineeStatus = null;
   if (id === "modal-delete-confirm") pendingDeleteTarget = null;
   if (id === "modal-restore-confirm") pendingRestoreData = null;
-  if (id === "modal-first-activation") document.getElementById("form-first-activation").reset();
-  if (id === "modal-activation-codes") {
-    const output = document.getElementById("activation-issued-codes");
+  if (id === "modal-counseling-form" && counselingDraft) {
+    clearTimeout(counselingDraft.timer);
+    counselingDraft = null;
+  }
+  if (id === "modal-first-activation") {
+    document.getElementById("form-first-activation").reset();
+    const url = new URL(location.href);
+    if (url.searchParams.has("activation")) {
+      url.searchParams.delete("activation");
+      history.replaceState(null, "", url);
+    }
+  }
+  if (id === "modal-initial-passwords") {
+    const output = document.getElementById("provisioned-accounts");
     output.value = "";
     output.classList.add("hidden");
-    const copy2 = document.getElementById("btn-copy-activation-codes");
-    delete copy2.dataset.code;
+    const copy2 = document.getElementById("btn-copy-initial-passwords");
+    delete copy2.dataset.password;
     copy2.classList.add("hidden");
   }
   if (id === "modal-trainee-detail") {
@@ -23907,6 +23932,129 @@ function updateCounselingHeaderInstructor() {
   headerInstructor.textContent = initials ? `\u6307\u5C0E\u6559\u5B98 ${initials}` : "";
   headerInstructor.classList.toggle("hidden", !initials);
 }
+var counselingDraftFields = [
+  "exam-year",
+  "week",
+  "date-start",
+  "date-end",
+  "position",
+  "hours",
+  "traffic",
+  "instructor-initials",
+  "summary",
+  "course-content"
+];
+var counselingDraft;
+function draftStatus(message, retry = false) {
+  document.getElementById("cf-draft-status").textContent = message;
+  document.getElementById("cf-draft-retry").classList.toggle("hidden", !retry);
+}
+function snapshotCounselingForm() {
+  return {
+    fields: counselingDraftFields.map((key) => document.getElementById("cf-" + key).value),
+    ratings: Array.from(
+      document.querySelectorAll("#cf-competencies-container [data-behavior-row]"),
+      (row) => [
+        row.querySelector("input:checked")?.value || "",
+        row.querySelector("[data-behavior-comment]").value
+      ]
+    )
+  };
+}
+function applyDraft(snapshot) {
+  if (!Array.isArray(snapshot?.fields) || snapshot.fields.length !== counselingDraftFields.length || !snapshot.fields.every((value) => typeof value === "string") || !Array.isArray(snapshot.ratings)) {
+    throw new Error("\u96F2\u7AEF\u8349\u7A3F\u7684\u683C\u5F0F\u7121\u6CD5\u8B80\u53D6\u3002");
+  }
+  counselingDraftFields.forEach((key, index) => {
+    const field = document.getElementById("cf-" + key);
+    if (!field.readOnly) field.value = snapshot.fields[index];
+  });
+  const behaviors = COMPETENCY_SCHEMA.flatMap((comp) => comp.behaviors);
+  renderCounselingFormCompetencies(Object.fromEntries(behaviors.map((behavior, index) => {
+    const entry = snapshot.ratings[index];
+    return [behavior.id, {
+      grade: typeof entry?.[0] === "string" ? entry[0] : "",
+      comment: typeof entry?.[1] === "string" ? entry[1] : ""
+    }];
+  })));
+  document.getElementById("cf-schedule-hours-hint").classList.add("hidden");
+  updateCounselingHeaderInstructor();
+}
+async function loadCounselingDraft(draft) {
+  const form = document.getElementById("form-counseling");
+  form.inert = true;
+  draftStatus("\u6B63\u5728\u8B80\u53D6\u96F2\u7AEF\u8349\u7A3F\u2026");
+  try {
+    const saved = await backend.readRecordDraft(draft);
+    if (counselingDraft !== draft) return;
+    if (saved) {
+      if (saved.body.base !== draft.base && !window.confirm("\u6B63\u5F0F\u7D00\u9304\u5DF2\u6709\u66F4\u65B0\u3002\u8981\u8F09\u5165\u5148\u524D\u7684\u8349\u7A3F\u7E7C\u7E8C\u7DE8\u8F2F\u55CE\uFF1F\u53D6\u6D88\u6703\u8FD4\u56DE\u5217\u8868\u4E26\u4FDD\u7559\u8349\u7A3F\u3002")) {
+        closeModal("modal-counseling-form");
+        return;
+      }
+      applyDraft(saved.body);
+      draft.revision = saved.revision;
+    }
+    draft.loaded = true;
+    draft.synced = JSON.stringify(snapshotCounselingForm());
+    form.inert = false;
+    draftStatus(saved ? "\u5DF2\u8F09\u5165\u96F2\u7AEF\u8349\u7A3F" : "\u7DE8\u8F2F\u5167\u5BB9\u6703\u81EA\u52D5\u5132\u5B58\u70BA\u96F2\u7AEF\u8349\u7A3F");
+  } catch (error) {
+    if (counselingDraft === draft) draftStatus(error.message || "\u7121\u6CD5\u8B80\u53D6\u96F2\u7AEF\u8349\u7A3F", true);
+  }
+}
+function scheduleCounselingDraft() {
+  const draft = counselingDraft;
+  if (!draft?.loaded) return;
+  clearTimeout(draft.timer);
+  draftStatus("\u7B49\u5F85\u540C\u6B65\u2026");
+  draft.timer = setTimeout(() => void syncCounselingDraft(draft), 850);
+}
+async function syncCounselingDraft(draft = counselingDraft, preparePublish = false) {
+  if (!draft?.loaded || counselingDraft !== draft) return false;
+  clearTimeout(draft.timer);
+  if (draft.inFlight) {
+    if (!await draft.inFlight) return false;
+    return syncCounselingDraft(draft, preparePublish);
+  }
+  const snapshot = snapshotCounselingForm();
+  const signature = JSON.stringify(snapshot);
+  if (signature === draft.synced && (!preparePublish || draft.revision)) {
+    draftStatus(draft.revision ? "\u96F2\u7AEF\u8349\u7A3F\u5DF2\u5132\u5B58" : "\u7DE8\u8F2F\u5167\u5BB9\u6703\u81EA\u52D5\u5132\u5B58\u70BA\u96F2\u7AEF\u8349\u7A3F");
+    return true;
+  }
+  draftStatus("\u6B63\u5728\u5132\u5B58\u96F2\u7AEF\u8349\u7A3F\u2026");
+  draft.inFlight = (async () => {
+    try {
+      draft.revision = await backend.writeRecordDraft(draft, { base: draft.base, ...snapshot });
+      draft.synced = signature;
+      if (counselingDraft === draft) {
+        if (JSON.stringify(snapshotCounselingForm()) === signature) draftStatus("\u96F2\u7AEF\u8349\u7A3F\u5DF2\u5132\u5B58");
+        else scheduleCounselingDraft();
+      }
+      return true;
+    } catch (error) {
+      if (counselingDraft === draft) draftStatus(error.message || "\u96F2\u7AEF\u8349\u7A3F\u5132\u5B58\u5931\u6557", true);
+      return false;
+    } finally {
+      draft.inFlight = null;
+    }
+  })();
+  return draft.inFlight;
+}
+async function closeCounselingDraft() {
+  const draft = counselingDraft;
+  if (!draft?.loaded) return true;
+  if (draft.publishing || draft.closing) return false;
+  draft.closing = true;
+  const form = document.getElementById("form-counseling");
+  form.inert = true;
+  const synced = await syncCounselingDraft(draft);
+  const close = synced || window.confirm("\u96F2\u7AEF\u8349\u7A3F\u5C1A\u672A\u5132\u5B58\u3002\u78BA\u5B9A\u8981\u96E2\u958B\u4E26\u653E\u68C4\u5C1A\u672A\u540C\u6B65\u7684\u4FEE\u6539\u55CE\uFF1F");
+  draft.closing = false;
+  if (!close) form.inert = false;
+  return close;
+}
 function openCounselingFormModal(traineeId, recordId = "") {
   const tr = appState.trainees.find((t) => t.id === traineeId);
   if (!tr) return;
@@ -23951,6 +24099,15 @@ function openCounselingFormModal(traineeId, recordId = "") {
   }
   updateCounselingHeaderInstructor();
   openModal("modal-counseling-form");
+  counselingDraft = {
+    ownerId: currentUser.id,
+    traineeId,
+    recordId,
+    base: recordId ? JSON.stringify(snapshotCounselingForm()) : "",
+    revision: null,
+    loaded: false
+  };
+  void loadCounselingDraft(counselingDraft);
 }
 function renderInstructorAssignmentPeriod(period, editable) {
   const dateInputClass = "block w-full min-w-0 rounded-lg border border-[#D8D1C5] bg-[#FAF8F3] px-2 py-1.5 text-xs";
@@ -24113,38 +24270,31 @@ function validTrainingPeriod(start, end) {
 function confirmStatusChange(name, status) {
   return window.confirm(`\u78BA\u5B9A\u5C07\u300C${name}\u300D\u7684\u72C0\u614B\u6539\u70BA\u300C${status}\u300D\uFF1F`);
 }
+function rosterColumns(line) {
+  return line.split(/[,\t]/).map((value) => value.trim().replace(/^"|"$/g, ""));
+}
 function parseRosterCsvText(rawText, targetRole) {
-  const lines = rawText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-  const rows = [];
-  lines.forEach((line, idx) => {
-    const cols = line.split(/[,\t]/).map((c) => c.trim().replace(/^"|"$/g, ""));
-    if (idx === 0 && (cols[0] === "\u4EE3\u5B57" || cols[0].toLowerCase() === "initials")) return;
-    const initials = (cols[0] || "").toUpperCase().slice(0, 2);
-    const name = cols[1] || "";
-    const digits = (cols[2] || "").replace(/\D/g, "");
-    const empId = digits ? digits.padStart(4, "0") : "";
-    if (!initials || !name) return;
-    if (targetRole === "\u5B78\u54E1") {
-      rows.push({
-        initials,
-        name,
-        empId,
-        examYear: cols[3] || "114",
-        status: cols[4] || "\u8A13\u7DF4\u4E2D",
-        cohort: cols[5] || `${cols[3] || "114"}\u5E74\u7279\u8003`,
-        trainingStart: cols[6] || "",
-        trainingEnd: cols[7] || ""
-      });
-    } else {
-      rows.push({
-        initials,
-        name,
-        empId,
-        cohort: cols[3] || "105\u5E74\u7279\u8003"
-      });
-    }
+  const lines = rawText.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  const header = rosterColumns(lines[0] || "");
+  const hasHeader = ["\u4EE3\u5B57", "initials"].includes(header[0].toLowerCase());
+  return lines.slice(hasHeader ? 1 : 0).flatMap((line) => {
+    const [rawInitials, name, ...data] = rosterColumns(line);
+    const initials = rawInitials.normalize("NFKC").toUpperCase();
+    if (!/^[A-Z]{2}$/.test(initials) || !name) return [];
+    const legacy = hasHeader ? header[2] === "\u54E1\u5DE5\u7DE8\u865F" : targetRole === "\u5B78\u54E1" ? /^\d{0,4}$/.test(data[0] || "") && /^\d{3,4}$/.test(data[1] || "") : data.length > 1;
+    if (legacy) data.shift();
+    if (targetRole === "\u6307\u5C0E\u6559\u5B98") return [{ initials, name, cohort: data[0] || "105\u5E74\u7279\u8003" }];
+    const [examYear = "", status = "", cohort = "", trainingStart = "", trainingEnd = ""] = data;
+    return [{
+      initials,
+      name,
+      examYear: examYear || "114",
+      status: status || "\u8A13\u7DF4\u4E2D",
+      cohort: cohort || `${examYear || "114"}\u5E74\u7279\u8003`,
+      trainingStart,
+      trainingEnd
+    }];
   });
-  return rows;
 }
 function parseScheduleText(rawText, ymPrefix) {
   const hoursMap = getShiftHoursMap();
@@ -24224,7 +24374,10 @@ function bindAllEvents() {
     }, true);
   }
   document.querySelectorAll("[data-close-modal]").forEach((btn) => {
-    btn.addEventListener("click", () => closeModal(btn.dataset.closeModal));
+    btn.addEventListener("click", async () => {
+      if (btn.dataset.closeModal === "modal-counseling-form" && !await closeCounselingDraft()) return;
+      closeModal(btn.dataset.closeModal);
+    });
   });
   document.querySelectorAll("[data-dismiss-on-backdrop]").forEach((overlay) => {
     let pressedBackdrop = false;
@@ -24234,16 +24387,18 @@ function bindAllEvents() {
     overlay.addEventListener("pointerup", (event) => {
       if (event.target !== overlay) pressedBackdrop = false;
     });
-    overlay.addEventListener("click", (event) => {
-      if (pressedBackdrop && event.target === overlay) closeModal(overlay.id);
+    overlay.addEventListener("click", async (event) => {
+      const dismiss = pressedBackdrop && event.target === overlay;
       pressedBackdrop = false;
+      if (!dismiss) return;
+      if (overlay.id === "modal-counseling-form" && !await closeCounselingDraft()) return;
+      closeModal(overlay.id);
     });
   });
   const loginInitials = document.getElementById("login-initials");
-  document.querySelectorAll("[data-ascii-code], [data-employee-code]").forEach((input) => {
+  document.querySelectorAll("[data-ascii-code]").forEach((input) => {
     const sanitize = (value) => {
       const normalized = value.normalize("NFKC");
-      if (input.hasAttribute("data-employee-code")) return normalized.replace(/[^0-9]/g, "").slice(0, 4);
       const letters = normalized.replace(/[^A-Za-z]/g, "");
       const prefix = letters.slice(0, 5).toUpperCase();
       if (input.dataset.asciiCode === "account" && prefix.length > 2 && "ADMIN".startsWith(prefix)) {
@@ -24320,13 +24475,13 @@ function bindAllEvents() {
   }
   const activationForm = document.getElementById("form-first-activation");
   const activationError = document.getElementById("activation-error");
-  document.getElementById("btn-open-first-activation").addEventListener("click", () => {
+  if (new URLSearchParams(location.search).get("activation") === "1") {
     activationForm.reset();
     activationError.classList.add("hidden");
     document.getElementById("activate-account").value = /^[A-Z]{2}$/.test(loginInitials.value) ? loginInitials.value : "";
     openModal("modal-first-activation");
-    document.getElementById("activate-account").focus();
-  });
+    requestAnimationFrame(() => document.getElementById("activate-account").focus());
+  }
   activationForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     const account = document.getElementById("activate-account").value;
@@ -24380,7 +24535,8 @@ function bindAllEvents() {
       authenticating = false;
     }
   });
-  document.getElementById("btn-logout").addEventListener("click", () => {
+  document.getElementById("btn-logout").addEventListener("click", async () => {
+    if (!await closeCounselingDraft()) return;
     currentUser = null;
     appState = emptyState();
     committedState = structuredClone(appState);
@@ -24797,7 +24953,6 @@ function bindAllEvents() {
     document.getElementById("tf-id").value = tr.id;
     document.getElementById("tf-initials").value = tr.initials;
     document.getElementById("tf-name").value = tr.name;
-    document.getElementById("tf-emp-id").value = tr.empId || "";
     document.getElementById("tf-training-start").value = tr.trainingStart || "";
     document.getElementById("tf-training-end").value = tr.trainingEnd || "";
     document.getElementById("tf-exam-year").value = tr.examYear;
@@ -24812,7 +24967,6 @@ function bindAllEvents() {
     const id = document.getElementById("tf-id").value;
     const initials = document.getElementById("tf-initials").value.trim().toUpperCase();
     const name = document.getElementById("tf-name").value.trim();
-    const empId = document.getElementById("tf-emp-id").value.trim();
     const examYear = document.getElementById("tf-exam-year").value.trim();
     const cohort = document.getElementById("tf-cohort").value.trim();
     const status = document.getElementById("tf-status").value || "\u8A13\u7DF4\u4E2D";
@@ -24827,7 +24981,7 @@ function bindAllEvents() {
       const tr = appState.trainees.find((t) => t.id === id);
       if (tr) {
         if (status !== (tr.status === "\u7D50\u8A13" ? "\u5DF2\u7D50\u8A13" : tr.status) && !confirmStatusChange(tr.name, traineeStatusLabel(status))) return;
-        Object.assign(tr, { initials, name, empId, examYear, cohort, status, note, trainingStart, trainingEnd });
+        Object.assign(tr, { initials, name, examYear, cohort, status, note, trainingStart, trainingEnd });
       }
     } else {
       const newId = crypto.randomUUID();
@@ -24836,7 +24990,6 @@ function bindAllEvents() {
         initials,
         name,
         examYear,
-        empId,
         cohort,
         status,
         note,
@@ -24899,9 +25052,33 @@ function bindAllEvents() {
   document.getElementById("btn-new-counseling").addEventListener("click", () => {
     openCounselingFormModal(uiState.selectedTraineeId);
   });
+  const counselingForm = document.getElementById("form-counseling");
+  for (const type of ["input", "change"]) counselingForm.addEventListener(type, scheduleCounselingDraft);
+  document.getElementById("cf-draft-retry").addEventListener("click", () => {
+    const draft = counselingDraft;
+    if (draft?.loaded) void syncCounselingDraft(draft);
+    else if (draft) void loadCounselingDraft(draft);
+  });
+  window.addEventListener("online", () => {
+    const draft = counselingDraft;
+    if (draft?.loaded) void syncCounselingDraft(draft);
+    else if (draft) void loadCounselingDraft(draft);
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden && counselingDraft?.loaded) void syncCounselingDraft();
+  });
+  window.addEventListener("beforeunload", (event) => {
+    if (counselingDraft?.loaded && counselingDraft.synced !== JSON.stringify(snapshotCounselingForm())) {
+      event.preventDefault();
+      event.returnValue = "";
+    }
+  });
   document.getElementById("cf-date-start").addEventListener("change", updateCounselingHoursPreview);
   document.getElementById("cf-date-end").addEventListener("change", updateCounselingHoursPreview);
-  document.getElementById("btn-cf-recalc-hours").addEventListener("click", updateCounselingHoursPreview);
+  document.getElementById("btn-cf-recalc-hours").addEventListener("click", () => {
+    updateCounselingHoursPreview();
+    scheduleCounselingDraft();
+  });
   document.getElementById("cf-instructor-initials").addEventListener("input", updateCounselingHeaderInstructor);
   document.querySelectorAll("[data-counseling-scroll]").forEach((button) => {
     button.addEventListener("click", () => {
@@ -24915,6 +25092,7 @@ function bindAllEvents() {
     });
     document.querySelectorAll("[data-behavior-comment-wrap]").forEach((w) => w.classList.add("hidden"));
     document.querySelectorAll("[data-behavior-comment]").forEach(syncCounselingCommentToSummary);
+    scheduleCounselingDraft();
   });
   document.getElementById("btn-cf-all-clear").addEventListener("click", () => {
     document.querySelectorAll('#cf-competencies-container input[type="radio"]').forEach((r) => {
@@ -24922,6 +25100,7 @@ function bindAllEvents() {
     });
     document.querySelectorAll("[data-behavior-comment-wrap]").forEach((w) => w.classList.add("hidden"));
     document.querySelectorAll("[data-behavior-comment]").forEach(syncCounselingCommentToSummary);
+    scheduleCounselingDraft();
   });
   document.getElementById("cf-competencies-container").addEventListener("change", (e) => {
     if (e.target.matches('input[type="radio"]')) {
@@ -24935,8 +25114,10 @@ function bindAllEvents() {
       syncCounselingCommentToSummary(e.target);
     }
   });
-  document.getElementById("form-counseling").addEventListener("submit", async (e) => {
+  counselingForm.addEventListener("submit", async (e) => {
     e.preventDefault();
+    const draft = counselingDraft;
+    if (!draft?.loaded || counselingForm.inert || saving) return;
     const traineeId = document.getElementById("cf-trainee-id").value;
     const recordId = document.getElementById("cf-record-id").value;
     const tr = appState.trainees.find((t) => t.id === traineeId);
@@ -24973,6 +25154,13 @@ function bindAllEvents() {
       courseContent: document.getElementById("cf-course-content").value.trim(),
       ratings
     };
+    draft.publishing = true;
+    counselingForm.inert = true;
+    if (!await syncCounselingDraft(draft, true)) {
+      draft.publishing = false;
+      counselingForm.inert = false;
+      return;
+    }
     tr.counselingRecords = tr.counselingRecords || [];
     if (recordId) {
       const idx = tr.counselingRecords.findIndex((r) => r.id === recordId);
@@ -24980,7 +25168,11 @@ function bindAllEvents() {
     } else {
       tr.counselingRecords.push(payload);
     }
-    if (!await saveState()) return;
+    if (!await saveState(draft)) {
+      draft.publishing = false;
+      counselingForm.inert = false;
+      return;
+    }
     closeModal("modal-counseling-form");
     refreshAllViews();
     openTraineeDetailModal(traineeId);
@@ -25048,7 +25240,6 @@ function bindAllEvents() {
     document.getElementById("if-id").value = inst.id;
     document.getElementById("if-initials").value = inst.initials;
     document.getElementById("if-name").value = inst.name;
-    document.getElementById("if-emp-id").value = inst.empId || "";
     document.getElementById("if-qualification").value = inst.qualificationDate || "";
     document.getElementById("if-cohort").value = inst.cohort || "";
     document.getElementById("if-status").value = inst.status || "\u5728\u8077";
@@ -25061,7 +25252,6 @@ function bindAllEvents() {
     const id = document.getElementById("if-id").value;
     const initials = document.getElementById("if-initials").value.trim().toUpperCase();
     const name = document.getElementById("if-name").value.trim();
-    const empId = document.getElementById("if-emp-id").value.trim();
     const cohort = document.getElementById("if-cohort").value.trim();
     const status = document.getElementById("if-status").value || "\u5728\u8077";
     const note = document.getElementById("if-note").value.trim();
@@ -25070,14 +25260,13 @@ function bindAllEvents() {
       const inst = appState.instructors.find((i) => i.id === id);
       if (inst) {
         if (status !== (inst.status || "\u5728\u8077") && !confirmStatusChange(inst.name, status)) return;
-        Object.assign(inst, { initials, name, empId, cohort, status, note, qualificationDate });
+        Object.assign(inst, { initials, name, cohort, status, note, qualificationDate });
       }
     } else {
       appState.instructors.push({
         id: crypto.randomUUID(),
         initials,
         name,
-        empId,
         cohort,
         status,
         note,
@@ -25185,8 +25374,7 @@ function bindAllEvents() {
     userName.value = user?.name || "";
     userRole.value = user?.role || "\u5B78\u54E1";
     syncUserNameField();
-    document.getElementById("uf-reissue-group").classList.toggle("hidden", Boolean(user));
-    document.querySelector('#form-user [type="submit"]').textContent = user ? "\u5132\u5B58" : "\u7522\u751F\u555F\u7528\u78BC";
+    document.querySelector('#form-user [type="submit"]').textContent = user ? "\u5132\u5B58" : "\u5EFA\u7ACB\u5E33\u865F";
     openModal("modal-user-form");
   }
   document.getElementById("btn-add-user").addEventListener("click", () => {
@@ -25208,13 +25396,12 @@ function bindAllEvents() {
         await reloadAccountTable();
         showToast("\u5E33\u865F\u8A2D\u5B9A\u5DF2\u5132\u5B58", "success");
       } else {
-        const reissue = document.getElementById("uf-reissue").checked;
-        const { results } = await backend.securedAction("issue-manual-activation", { ...fields, reissue });
+        const { results } = await backend.securedAction("provision-account", fields);
         closeModal("modal-user-form");
-        updateActivationPeople();
-        showActivationResults(results);
-        openModal("modal-activation-codes");
-        if (activationCopy.dataset.code) void copyActivationResults();
+        updateProvisionPeople();
+        showProvisionResults(results);
+        openModal("modal-initial-passwords");
+        if (results.some((row) => row.password)) await reloadAccountTable();
       }
       document.getElementById("form-user").reset();
     } catch (error) {
@@ -25332,7 +25519,7 @@ function bindAllEvents() {
   rosterType.addEventListener("change", resetRosterUpload);
   document.getElementById("btn-dl-instructor-tpl").addEventListener("click", () => {
     if (!isAdministrator()) return;
-    const csv = "\uFEFF\u4EE3\u5B57,\u59D3\u540D,\u54E1\u5DE5\u7DE8\u865F,\u671F\u5225\nEF,\u5F35\u6559\u5B98,0201,105\u5E74\u7279\u8003\n";
+    const csv = "\uFEFF\u4EE3\u5B57,\u59D3\u540D,\u671F\u5225\nEF,\u5F35\u6559\u5B98,105\u5E74\u7279\u8003\n";
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -25343,7 +25530,7 @@ function bindAllEvents() {
   });
   document.getElementById("btn-dl-trainee-tpl").addEventListener("click", () => {
     if (!isAdministrator()) return;
-    const csv = "\uFEFF\u4EE3\u5B57,\u59D3\u540D,\u54E1\u5DE5\u7DE8\u865F,\u7279\u8003\u5E74\u4EFD,\u8A13\u7DF4\u72C0\u614B,\u671F\u5225,\u8A13\u7DF4\u8D77\u59CB\u65E5\u671F,\u8A13\u7DF4\u7D50\u675F\u65E5\u671F\nAB,\u793A\u7BC4\u5B78\u54E1,1021,114,\u8A13\u7DF4\u4E2D,83A\u671F,2026-12-01,2026-12-31\n";
+    const csv = "\uFEFF\u4EE3\u5B57,\u59D3\u540D,\u7279\u8003\u5E74\u4EFD,\u8A13\u7DF4\u72C0\u614B,\u671F\u5225,\u8A13\u7DF4\u8D77\u59CB\u65E5\u671F,\u8A13\u7DF4\u7D50\u675F\u65E5\u671F\nAB,\u793A\u7BC4\u5B78\u54E1,114,\u8A13\u7DF4\u4E2D,83A\u671F,2026-12-01,2026-12-31\n";
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -25352,65 +25539,65 @@ function bindAllEvents() {
     a.click();
     URL.revokeObjectURL(url);
   });
-  const activationRole = document.getElementById("issue-activation-role");
-  const activationPerson = document.getElementById("issue-activation-person");
-  const activationOutput = document.getElementById("activation-issued-codes");
-  const activationCopy = document.getElementById("btn-copy-activation-codes");
-  function updateActivationPeople() {
-    const people = activationRole.value === "\u5B78\u54E1" ? appState.trainees.filter((person) => !isHistoryTraineeStatus(person.status)) : appState.instructors.filter((person) => (person.status || "\u5728\u8077") === "\u5728\u8077");
-    activationPerson.replaceChildren(
+  const provisionRole = document.getElementById("provision-role");
+  const provisionPerson = document.getElementById("provision-person");
+  const provisionOutput = document.getElementById("provisioned-accounts");
+  const provisionCopy = document.getElementById("btn-copy-initial-passwords");
+  function updateProvisionPeople() {
+    const people = provisionRole.value === "\u5B78\u54E1" ? appState.trainees.filter((person) => !isHistoryTraineeStatus(person.status)) : appState.instructors.filter((person) => (person.status || "\u5728\u8077") === "\u5728\u8077");
+    provisionPerson.replaceChildren(
       new Option("\u9078\u64C7\u540D\u518A\u4EBA\u54E1", ""),
       ...people.map((person) => new Option(person.initials + " " + person.name, person.id))
     );
   }
-  function showActivationResults(results) {
+  function showProvisionResults(results) {
     const explanations = {
       existing: "\u5DF2\u6709\u767B\u5165\u5E33\u865F",
-      pending: "\u5DF2\u6709\u5F85\u7528\u555F\u7528\u78BC\uFF0C\u53EF\u91CD\u65B0\u767C\u884C",
+      failed: "\u5E33\u865F\u5EFA\u7ACB\u5931\u6557\uFF0C\u8ACB\u518D\u8A66\u4E00\u6B21",
+      cleanup: "\u5E33\u865F\u5EFA\u7ACB\u672A\u5B8C\u6210\uFF0C\u8ACB\u7531 Supabase \u7BA1\u7406\u8005\u6838\u5C0D",
       ambiguous: "\u73FE\u5F79\u540D\u518A\u7684\u4EE3\u5B57\u91CD\u8907",
       inactive: "\u76EE\u524D\u4E0D\u7B26\u5408\u555F\u7528\u689D\u4EF6"
     };
-    activationOutput.value = results.map((row) => row.error || [row.account, row.name, row.code || explanations[row.result]].filter(Boolean).join("  ")).join("\n");
-    const singleCode = results.length === 1 ? results[0].code : "";
-    if (singleCode) activationCopy.dataset.code = singleCode;
-    else delete activationCopy.dataset.code;
-    activationCopy.textContent = singleCode ? "\u8907\u88FD\u555F\u7528\u78BC" : "\u8907\u88FD";
-    activationOutput.classList.toggle("hidden", !results.length);
-    activationCopy.classList.toggle("hidden", !results.some((row) => row.code));
+    provisionOutput.value = results.map((row) => row.error || [row.account, row.name, row.password || explanations[row.result]].filter(Boolean).join("  ")).join("\n");
+    const singlePassword = results.length === 1 ? results[0].password : "";
+    if (singlePassword) provisionCopy.dataset.password = singlePassword;
+    else delete provisionCopy.dataset.password;
+    provisionCopy.textContent = singlePassword ? "\u8907\u88FD\u521D\u59CB\u5BC6\u78BC" : "\u8907\u88FD";
+    provisionOutput.classList.toggle("hidden", !results.length);
+    provisionCopy.classList.toggle("hidden", !results.some((row) => row.password));
   }
-  document.getElementById("btn-manage-activation").addEventListener("click", () => {
+  document.getElementById("btn-manage-initial-passwords").addEventListener("click", () => {
     if (!isAdministrator()) return;
-    updateActivationPeople();
-    openModal("modal-activation-codes");
+    updateProvisionPeople();
+    openModal("modal-initial-passwords");
   });
-  activationRole.addEventListener("change", updateActivationPeople);
-  async function copyActivationResults(selectOnFailure = false) {
-    const code = activationCopy.dataset.code;
+  provisionRole.addEventListener("change", updateProvisionPeople);
+  async function copyProvisionResults(selectOnFailure = false) {
+    const password = provisionCopy.dataset.password;
     try {
-      await navigator.clipboard.writeText(code || activationOutput.value);
-      showToast(code ? "\u5DF2\u8907\u88FD\u5B8C\u6574\u555F\u7528\u78BC\u3002" : "\u5DF2\u8907\u88FD\u555F\u7528\u78BC\u53CA\u7D50\u679C\u3002", "success");
+      await navigator.clipboard.writeText(password || provisionOutput.value);
+      showToast(password ? "\u5DF2\u8907\u88FD\u521D\u59CB\u5BC6\u78BC\u3002" : "\u5DF2\u8907\u88FD\u5E33\u865F\u53CA\u8655\u7406\u7D50\u679C\u3002", "success");
     } catch {
       if (!selectOnFailure) return;
-      const start = code ? activationOutput.value.lastIndexOf(code) : 0;
-      activationOutput.focus();
-      activationOutput.setSelectionRange(start, code ? start + code.length : activationOutput.value.length);
+      const start = password ? provisionOutput.value.lastIndexOf(password) : 0;
+      provisionOutput.focus();
+      provisionOutput.setSelectionRange(start, password ? start + password.length : provisionOutput.value.length);
       showToast("\u5DF2\u9078\u53D6\u6587\u5B57\uFF0C\u8ACB\u4F7F\u7528\u88DD\u7F6E\u7684\u8907\u88FD\u529F\u80FD\u3002", "success");
     }
   }
-  activationCopy.addEventListener("click", () => void copyActivationResults(true));
-  document.getElementById("form-issue-activation").addEventListener("submit", async (e) => {
+  provisionCopy.addEventListener("click", () => void copyProvisionResults(true));
+  document.getElementById("form-provision-roster-account").addEventListener("submit", async (e) => {
     e.preventDefault();
-    if (!isAdministrator() || !activationPerson.value) return;
-    if (!window.confirm("\u8981\u70BA\u6B64\u4EBA\u54E1\u7522\u751F\u555F\u7528\u78BC\u55CE\uFF1F\u91CD\u767C\u6703\u4F7F\u5148\u524D\u7684\u555F\u7528\u78BC\u5931\u6548\u3002")) return;
+    if (!isAdministrator() || !provisionPerson.value) return;
+    if (!window.confirm("\u8981\u70BA\u6B64\u4EBA\u54E1\u5EFA\u7ACB\u5E33\u865F\u53CA\u521D\u59CB\u5BC6\u78BC\u55CE\uFF1F\u82E5\u5DF2\u6709\u5E33\u865F\uFF0C\u6703\u4FDD\u7559\u539F\u5BC6\u78BC\u3002")) return;
     authenticating = true;
     try {
-      const { results } = await backend.securedAction("issue-activations", {
-        role: activationRole.value,
-        ids: [activationPerson.value],
-        reissue: true
+      const { results } = await backend.securedAction("provision-roster", {
+        role: provisionRole.value,
+        ids: [provisionPerson.value]
       });
-      showActivationResults(results);
-      if (activationCopy.dataset.code) void copyActivationResults();
+      showProvisionResults(results);
+      if (results.some((row) => row.password)) await reloadAccountTable();
     } catch (error) {
       showToast(error.message, "error");
     } finally {
@@ -25435,20 +25622,21 @@ function bindAllEvents() {
     const results = [];
     authenticating = true;
     try {
-      for (let offset = 0; offset < ids.length; offset += 50) {
-        const batch = ids.slice(offset, offset + 50);
+      for (let offset = 0; offset < ids.length; offset += 15) {
+        const batch = ids.slice(offset, offset + 15);
         try {
-          const response = await backend.securedAction("issue-activations", { role, ids: batch });
+          const response = await backend.securedAction("provision-roster", { role, ids: batch });
           results.push(...response.results);
         } catch {
-          results.push({ error: "\u6709 " + batch.length + " \u7B46\u672A\u53D6\u5F97\u555F\u7528\u78BC\u3002\u540D\u518A\u5DF2\u532F\u5165\uFF0C\u53EF\u5F9E\u300C\u555F\u7528\u78BC\u300D\u91CD\u65B0\u767C\u884C\u3002" });
+          results.push({ error: "\u6709 " + batch.length + " \u7B46\u672A\u5B8C\u6210\u5E33\u865F\u5EFA\u7ACB\u3002\u540D\u518A\u5DF2\u532F\u5165\uFF0C\u53EF\u5F9E\u300C\u521D\u59CB\u5BC6\u78BC\u300D\u70BA\u5C1A\u7121\u5E33\u865F\u7684\u4EBA\u54E1\u88DC\u5EFA\u3002" });
         }
       }
-      activationRole.value = role;
-      updateActivationPeople();
+      provisionRole.value = role;
+      updateProvisionPeople();
       closeModal("modal-roster-import");
-      showActivationResults(results);
-      openModal("modal-activation-codes");
+      showProvisionResults(results);
+      openModal("modal-initial-passwords");
+      if (results.some((row) => row.password)) await reloadAccountTable().catch((error) => showToast(error.message, "error"));
     } finally {
       authenticating = false;
     }
@@ -25470,7 +25658,9 @@ function bindAllEvents() {
         text = new TextDecoder("big5").decode(bytes);
       }
       const heading = text.trimStart().split(/\r?\n/, 1)[0].split(/[,\t]/).map((column) => column.trim().replace(/^"|"$/g, "")).join(",");
-      const templateRole = heading === "\u4EE3\u5B57,\u59D3\u540D,\u54E1\u5DE5\u7DE8\u865F,\u671F\u5225" ? "\u6307\u5C0E\u6559\u5B98" : [
+      const templateRole = heading === ["\u4EE3\u5B57,\u59D3\u540D,\u671F\u5225", "\u4EE3\u5B57,\u59D3\u540D,\u54E1\u5DE5\u7DE8\u865F,\u671F\u5225"].includes(heading) ? "\u6307\u5C0E\u6559\u5B98" : [
+        "\u4EE3\u5B57,\u59D3\u540D,\u7279\u8003\u5E74\u4EFD,\u8A13\u7DF4\u72C0\u614B,\u671F\u5225",
+        "\u4EE3\u5B57,\u59D3\u540D,\u7279\u8003\u5E74\u4EFD,\u8A13\u7DF4\u72C0\u614B,\u671F\u5225,\u8A13\u7DF4\u8D77\u59CB\u65E5\u671F,\u8A13\u7DF4\u7D50\u675F\u65E5\u671F",
         "\u4EE3\u5B57,\u59D3\u540D,\u54E1\u5DE5\u7DE8\u865F,\u7279\u8003\u5E74\u4EFD,\u8A13\u7DF4\u72C0\u614B,\u671F\u5225",
         "\u4EE3\u5B57,\u59D3\u540D,\u54E1\u5DE5\u7DE8\u865F,\u7279\u8003\u5E74\u4EFD,\u8A13\u7DF4\u72C0\u614B,\u671F\u5225,\u8A13\u7DF4\u8D77\u59CB\u65E5\u671F,\u8A13\u7DF4\u7D50\u675F\u65E5\u671F"
       ].includes(heading) ? "\u5B78\u54E1" : "";
@@ -25503,7 +25693,6 @@ function bindAllEvents() {
         id: newId,
         initials: row.initials,
         name: row.name,
-        empId: row.empId,
         examYear: row.examYear,
         trainingStart: row.trainingStart,
         trainingEnd: row.trainingEnd,
@@ -25528,7 +25717,6 @@ function bindAllEvents() {
         id,
         initials: row.initials,
         name: row.name,
-        empId: row.empId,
         cohort: row.cohort,
         status: "\u5728\u8077",
         note: ""

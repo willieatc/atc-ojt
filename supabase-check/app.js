@@ -1,5 +1,5 @@
 import { createClient } from './sdk.js';
-import { createOjtBackend } from './ojt-data.js?v=step-5';
+import { createOjtBackend } from './ojt-data.js?v=draft-1';
 const projectConfig = await fetch(new URL('./project.json', import.meta.url)).then(response => {
   if (!response.ok) throw new Error('無法讀取 OJT 專案設定。');
   return response.json();
@@ -291,11 +291,11 @@ const backend = createOjtBackend(createClient, projectConfig);
       return uppercase === 'ADMIN' ? 'admin' : uppercase;
     }
 
-    async function saveState() {
+    async function saveState(draft = null) {
       if (saving || !currentUser) return false;
       saving = true;
       try {
-        await backend.writeState(appState, currentUser);
+        await backend.writeState(appState, currentUser, draft);
         committedState = structuredClone(appState);
         return true;
       } catch (error) {
@@ -339,13 +339,24 @@ const backend = createOjtBackend(createClient, projectConfig);
       if (id === 'modal-unlock-history') pendingHistoricalTraineeStatus = null;
       if (id === 'modal-delete-confirm') pendingDeleteTarget = null;
       if (id === 'modal-restore-confirm') pendingRestoreData = null;
-      if (id === 'modal-first-activation') document.getElementById('form-first-activation').reset();
-      if (id === 'modal-activation-codes') {
-        const output = document.getElementById('activation-issued-codes');
+      if (id === 'modal-counseling-form' && counselingDraft) {
+        clearTimeout(counselingDraft.timer);
+        counselingDraft = null;
+      }
+      if (id === 'modal-first-activation') {
+        document.getElementById('form-first-activation').reset();
+        const url = new URL(location.href);
+        if (url.searchParams.has('activation')) {
+          url.searchParams.delete('activation');
+          history.replaceState(null, '', url);
+        }
+      }
+      if (id === 'modal-initial-passwords') {
+        const output = document.getElementById('provisioned-accounts');
         output.value = '';
         output.classList.add('hidden');
-        const copy = document.getElementById('btn-copy-activation-codes');
-        delete copy.dataset.code;
+        const copy = document.getElementById('btn-copy-initial-passwords');
+        delete copy.dataset.password;
         copy.classList.add('hidden');
       }
       if (id === 'modal-trainee-detail') {
@@ -1333,6 +1344,128 @@ const backend = createOjtBackend(createClient, projectConfig);
       headerInstructor.classList.toggle('hidden', !initials);
     }
 
+    const counselingDraftFields = [
+      'exam-year', 'week', 'date-start', 'date-end', 'position', 'hours',
+      'traffic', 'instructor-initials', 'summary', 'course-content'
+    ];
+    let counselingDraft;
+
+    function draftStatus(message, retry = false) {
+      document.getElementById('cf-draft-status').textContent = message;
+      document.getElementById('cf-draft-retry').classList.toggle('hidden', !retry);
+    }
+
+    function snapshotCounselingForm() {
+      return {
+        fields: counselingDraftFields.map(key => document.getElementById('cf-' + key).value),
+        ratings: Array.from(document.querySelectorAll('#cf-competencies-container [data-behavior-row]'),
+          row => [row.querySelector('input:checked')?.value || '',
+            row.querySelector('[data-behavior-comment]').value])
+      };
+    }
+
+    function applyDraft(snapshot) {
+      if (!Array.isArray(snapshot?.fields) || snapshot.fields.length !== counselingDraftFields.length
+        || !snapshot.fields.every(value => typeof value === 'string') || !Array.isArray(snapshot.ratings)) {
+        throw new Error('雲端草稿的格式無法讀取。');
+      }
+      counselingDraftFields.forEach((key, index) => {
+        const field = document.getElementById('cf-' + key);
+        if (!field.readOnly) field.value = snapshot.fields[index];
+      });
+      const behaviors = COMPETENCY_SCHEMA.flatMap(comp => comp.behaviors);
+      renderCounselingFormCompetencies(Object.fromEntries(behaviors.map((behavior, index) => {
+        const entry = snapshot.ratings[index];
+        return [behavior.id, {
+          grade: typeof entry?.[0] === 'string' ? entry[0] : '',
+          comment: typeof entry?.[1] === 'string' ? entry[1] : ''
+        }];
+      })));
+      document.getElementById('cf-schedule-hours-hint').classList.add('hidden');
+      updateCounselingHeaderInstructor();
+    }
+
+    async function loadCounselingDraft(draft) {
+      const form = document.getElementById('form-counseling');
+      form.inert = true;
+      draftStatus('正在讀取雲端草稿…');
+      try {
+        const saved = await backend.readRecordDraft(draft);
+        if (counselingDraft !== draft) return;
+        if (saved) {
+          if (saved.body.base !== draft.base
+            && !window.confirm('正式紀錄已有更新。要載入先前的草稿繼續編輯嗎？取消會返回列表並保留草稿。')) {
+            closeModal('modal-counseling-form');
+            return;
+          }
+          applyDraft(saved.body);
+          draft.revision = saved.revision;
+        }
+        draft.loaded = true;
+        draft.synced = JSON.stringify(snapshotCounselingForm());
+        form.inert = false;
+        draftStatus(saved ? '已載入雲端草稿' : '編輯內容會自動儲存為雲端草稿');
+      } catch (error) {
+        if (counselingDraft === draft) draftStatus(error.message || '無法讀取雲端草稿', true);
+      }
+    }
+
+    function scheduleCounselingDraft() {
+      const draft = counselingDraft;
+      if (!draft?.loaded) return;
+      clearTimeout(draft.timer);
+      draftStatus('等待同步…');
+      draft.timer = setTimeout(() => void syncCounselingDraft(draft), 850);
+    }
+
+    async function syncCounselingDraft(draft = counselingDraft, preparePublish = false) {
+      if (!draft?.loaded || counselingDraft !== draft) return false;
+      clearTimeout(draft.timer);
+      if (draft.inFlight) {
+        if (!await draft.inFlight) return false;
+        return syncCounselingDraft(draft, preparePublish);
+      }
+      const snapshot = snapshotCounselingForm();
+      const signature = JSON.stringify(snapshot);
+      if (signature === draft.synced && (!preparePublish || draft.revision)) {
+        draftStatus(draft.revision ? '雲端草稿已儲存' : '編輯內容會自動儲存為雲端草稿');
+        return true;
+      }
+
+      draftStatus('正在儲存雲端草稿…');
+      draft.inFlight = (async () => {
+        try {
+          draft.revision = await backend.writeRecordDraft(draft, { base: draft.base, ...snapshot });
+          draft.synced = signature;
+          if (counselingDraft === draft) {
+            if (JSON.stringify(snapshotCounselingForm()) === signature) draftStatus('雲端草稿已儲存');
+            else scheduleCounselingDraft();
+          }
+          return true;
+        } catch (error) {
+          if (counselingDraft === draft) draftStatus(error.message || '雲端草稿儲存失敗', true);
+          return false;
+        } finally {
+          draft.inFlight = null;
+        }
+      })();
+      return draft.inFlight;
+    }
+
+    async function closeCounselingDraft() {
+      const draft = counselingDraft;
+      if (!draft?.loaded) return true;
+      if (draft.publishing || draft.closing) return false;
+      draft.closing = true;
+      const form = document.getElementById('form-counseling');
+      form.inert = true;
+      const synced = await syncCounselingDraft(draft);
+      const close = synced || window.confirm('雲端草稿尚未儲存。確定要離開並放棄尚未同步的修改嗎？');
+      draft.closing = false;
+      if (!close) form.inert = false;
+      return close;
+    }
+
     function openCounselingFormModal(traineeId, recordId = '') {
       const tr = appState.trainees.find(t => t.id === traineeId);
       if (!tr) return;
@@ -1379,6 +1512,12 @@ const backend = createOjtBackend(createClient, projectConfig);
       }
       updateCounselingHeaderInstructor();
       openModal('modal-counseling-form');
+      counselingDraft = {
+        ownerId: currentUser.id, traineeId, recordId,
+        base: recordId ? JSON.stringify(snapshotCounselingForm()) : '',
+        revision: null, loaded: false
+      };
+      void loadCounselingDraft(counselingDraft);
     }
 
     function renderInstructorAssignmentPeriod(period, editable) {
@@ -1563,38 +1702,26 @@ const backend = createOjtBackend(createClient, projectConfig);
       return window.confirm(`確定將「${name}」的狀態改為「${status}」？`);
     }
 
+    function rosterColumns(line) {
+      return line.split(/[,\t]/).map(value => value.trim().replace(/^"|"$/g, ''));
+    }
+
     function parseRosterCsvText(rawText, targetRole) {
-      const lines = rawText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-      const rows = [];
-      lines.forEach((line, idx) => {
-        const cols = line.split(/[,\t]/).map(c => c.trim().replace(/^"|"$/g, ''));
-        if (idx === 0 && (cols[0] === '代字' || cols[0].toLowerCase() === 'initials')) return;
-        const initials = (cols[0] || '').toUpperCase().slice(0, 2);
-        const name = cols[1] || '';
-        const digits = (cols[2] || '').replace(/\D/g, '');
-        const empId = digits ? digits.padStart(4, '0') : '';
-        if (!initials || !name) return;
-        if (targetRole === '學員') {
-          rows.push({
-            initials,
-            name,
-            empId,
-            examYear: cols[3] || '114',
-            status: cols[4] || '訓練中',
-            cohort: cols[5] || `${cols[3] || '114'}年特考`,
-            trainingStart: cols[6] || '',
-            trainingEnd: cols[7] || ''
-          });
-        } else {
-          rows.push({
-            initials,
-            name,
-            empId,
-            cohort: cols[3] || '105年特考'
-          });
-        }
+      const lines = rawText.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+      const header = rosterColumns(lines[0] || '');
+      const hasHeader = ['代字', 'initials'].includes(header[0].toLowerCase());
+      return lines.slice(hasHeader ? 1 : 0).flatMap(line => {
+        const [rawInitials, name, ...data] = rosterColumns(line);
+        const initials = rawInitials.normalize('NFKC').toUpperCase();
+        if (!/^[A-Z]{2}$/.test(initials) || !name) return [];
+        const legacy = hasHeader ? header[2] === '員工編號' :
+          (targetRole === '學員' ? /^\d{0,4}$/.test(data[0] || '') && /^\d{3,4}$/.test(data[1] || '') : data.length > 1);
+        if (legacy) data.shift();
+        if (targetRole === '指導教官') return [{ initials, name, cohort: data[0] || '105年特考' }];
+        const [examYear = '', status = '', cohort = '', trainingStart = '', trainingEnd = ''] = data;
+        return [{ initials, name, examYear: examYear || '114', status: status || '訓練中',
+          cohort: cohort || `${examYear || '114'}年特考`, trainingStart, trainingEnd }];
       });
-      return rows;
     }
 
     function parseScheduleText(rawText, ymPrefix) {
@@ -1683,7 +1810,10 @@ const backend = createOjtBackend(createClient, projectConfig);
         }, true);
       }
       document.querySelectorAll('[data-close-modal]').forEach(btn => {
-        btn.addEventListener('click', () => closeModal(btn.dataset.closeModal));
+        btn.addEventListener('click', async () => {
+          if (btn.dataset.closeModal === 'modal-counseling-form' && !await closeCounselingDraft()) return;
+          closeModal(btn.dataset.closeModal);
+        });
       });
 
       document.querySelectorAll('[data-dismiss-on-backdrop]').forEach(overlay => {
@@ -1694,17 +1824,19 @@ const backend = createOjtBackend(createClient, projectConfig);
         overlay.addEventListener('pointerup', event => {
           if (event.target !== overlay) pressedBackdrop = false;
         });
-        overlay.addEventListener('click', event => {
-          if (pressedBackdrop && event.target === overlay) closeModal(overlay.id);
+        overlay.addEventListener('click', async event => {
+          const dismiss = pressedBackdrop && event.target === overlay;
           pressedBackdrop = false;
+          if (!dismiss) return;
+          if (overlay.id === 'modal-counseling-form' && !await closeCounselingDraft()) return;
+          closeModal(overlay.id);
         });
       });
 
       const loginInitials = document.getElementById('login-initials');
-      document.querySelectorAll('[data-ascii-code], [data-employee-code]').forEach(input => {
+      document.querySelectorAll('[data-ascii-code]').forEach(input => {
         const sanitize = value => {
           const normalized = value.normalize('NFKC');
-          if (input.hasAttribute('data-employee-code')) return normalized.replace(/[^0-9]/g, '').slice(0, 4);
           const letters = normalized.replace(/[^A-Za-z]/g, '');
           const prefix = letters.slice(0, 5).toUpperCase();
           if (input.dataset.asciiCode === 'account' && prefix.length > 2 && 'ADMIN'.startsWith(prefix)) {
@@ -1785,13 +1917,13 @@ const backend = createOjtBackend(createClient, projectConfig);
 
       const activationForm = document.getElementById('form-first-activation');
       const activationError = document.getElementById('activation-error');
-      document.getElementById('btn-open-first-activation').addEventListener('click', () => {
+      if (new URLSearchParams(location.search).get('activation') === '1') {
         activationForm.reset();
         activationError.classList.add('hidden');
         document.getElementById('activate-account').value = /^[A-Z]{2}$/.test(loginInitials.value) ? loginInitials.value : '';
         openModal('modal-first-activation');
-        document.getElementById('activate-account').focus();
-      });
+        requestAnimationFrame(() => document.getElementById('activate-account').focus());
+      }
       activationForm.addEventListener('submit', async e => {
         e.preventDefault();
         const account = document.getElementById('activate-account').value;
@@ -1846,7 +1978,8 @@ const backend = createOjtBackend(createClient, projectConfig);
         }
       });
 
-      document.getElementById('btn-logout').addEventListener('click', () => {
+      document.getElementById('btn-logout').addEventListener('click', async () => {
+        if (!await closeCounselingDraft()) return;
         currentUser = null;
         appState = emptyState();
         committedState = structuredClone(appState);
@@ -2293,7 +2426,6 @@ const backend = createOjtBackend(createClient, projectConfig);
         document.getElementById('tf-id').value = tr.id;
         document.getElementById('tf-initials').value = tr.initials;
         document.getElementById('tf-name').value = tr.name;
-        document.getElementById('tf-emp-id').value = tr.empId || '';
         document.getElementById('tf-training-start').value = tr.trainingStart || '';
         document.getElementById('tf-training-end').value = tr.trainingEnd || '';
         document.getElementById('tf-exam-year').value = tr.examYear;
@@ -2309,7 +2441,6 @@ const backend = createOjtBackend(createClient, projectConfig);
         const id = document.getElementById('tf-id').value;
         const initials = document.getElementById('tf-initials').value.trim().toUpperCase();
         const name = document.getElementById('tf-name').value.trim();
-        const empId = document.getElementById('tf-emp-id').value.trim();
         const examYear = document.getElementById('tf-exam-year').value.trim();
         const cohort = document.getElementById('tf-cohort').value.trim();
         const status = document.getElementById('tf-status').value || '訓練中';
@@ -2326,7 +2457,7 @@ const backend = createOjtBackend(createClient, projectConfig);
           if (tr) {
             if (status !== (tr.status === '結訓' ? '已結訓' : tr.status) &&
                 !confirmStatusChange(tr.name, traineeStatusLabel(status))) return;
-            Object.assign(tr, { initials, name, empId, examYear, cohort, status, note, trainingStart, trainingEnd });
+            Object.assign(tr, { initials, name, examYear, cohort, status, note, trainingStart, trainingEnd });
           }
         } else {
           const newId = crypto.randomUUID();
@@ -2335,7 +2466,6 @@ const backend = createOjtBackend(createClient, projectConfig);
             initials,
             name,
             examYear,
-            empId,
             cohort,
             status,
             note,
@@ -2401,9 +2531,34 @@ const backend = createOjtBackend(createClient, projectConfig);
         openCounselingFormModal(uiState.selectedTraineeId);
       });
 
+      const counselingForm = document.getElementById('form-counseling');
+      for (const type of ['input', 'change']) counselingForm.addEventListener(type, scheduleCounselingDraft);
+      document.getElementById('cf-draft-retry').addEventListener('click', () => {
+        const draft = counselingDraft;
+        if (draft?.loaded) void syncCounselingDraft(draft);
+        else if (draft) void loadCounselingDraft(draft);
+      });
+      window.addEventListener('online', () => {
+        const draft = counselingDraft;
+        if (draft?.loaded) void syncCounselingDraft(draft);
+        else if (draft) void loadCounselingDraft(draft);
+      });
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden && counselingDraft?.loaded) void syncCounselingDraft();
+      });
+      window.addEventListener('beforeunload', event => {
+        if (counselingDraft?.loaded && counselingDraft.synced !== JSON.stringify(snapshotCounselingForm())) {
+          event.preventDefault();
+          event.returnValue = '';
+        }
+      });
+
       document.getElementById('cf-date-start').addEventListener('change', updateCounselingHoursPreview);
       document.getElementById('cf-date-end').addEventListener('change', updateCounselingHoursPreview);
-      document.getElementById('btn-cf-recalc-hours').addEventListener('click', updateCounselingHoursPreview);
+      document.getElementById('btn-cf-recalc-hours').addEventListener('click', () => {
+        updateCounselingHoursPreview();
+        scheduleCounselingDraft();
+      });
       document.getElementById('cf-instructor-initials').addEventListener('input', updateCounselingHeaderInstructor);
 
       document.querySelectorAll('[data-counseling-scroll]').forEach(button => {
@@ -2417,11 +2572,13 @@ const backend = createOjtBackend(createClient, projectConfig);
         document.querySelectorAll('#cf-competencies-container input[type="radio"][value="B"]').forEach(r => { r.checked = true; });
         document.querySelectorAll('[data-behavior-comment-wrap]').forEach(w => w.classList.add('hidden'));
         document.querySelectorAll('[data-behavior-comment]').forEach(syncCounselingCommentToSummary);
+        scheduleCounselingDraft();
       });
       document.getElementById('btn-cf-all-clear').addEventListener('click', () => {
         document.querySelectorAll('#cf-competencies-container input[type="radio"]').forEach(r => { r.checked = false; });
         document.querySelectorAll('[data-behavior-comment-wrap]').forEach(w => w.classList.add('hidden'));
         document.querySelectorAll('[data-behavior-comment]').forEach(syncCounselingCommentToSummary);
+        scheduleCounselingDraft();
       });
 
       document.getElementById('cf-competencies-container').addEventListener('change', e => {
@@ -2437,8 +2594,10 @@ const backend = createOjtBackend(createClient, projectConfig);
         }
       });
 
-      document.getElementById('form-counseling').addEventListener('submit', async e => {
+      counselingForm.addEventListener('submit', async e => {
         e.preventDefault();
+        const draft = counselingDraft;
+        if (!draft?.loaded || counselingForm.inert || saving) return;
         const traineeId = document.getElementById('cf-trainee-id').value;
         const recordId = document.getElementById('cf-record-id').value;
         const tr = appState.trainees.find(t => t.id === traineeId);
@@ -2481,6 +2640,14 @@ const backend = createOjtBackend(createClient, projectConfig);
           ratings
         };
 
+        draft.publishing = true;
+        counselingForm.inert = true;
+        if (!await syncCounselingDraft(draft, true)) {
+          draft.publishing = false;
+          counselingForm.inert = false;
+          return;
+        }
+
         tr.counselingRecords = tr.counselingRecords || [];
         if (recordId) {
           const idx = tr.counselingRecords.findIndex(r => r.id === recordId);
@@ -2489,7 +2656,11 @@ const backend = createOjtBackend(createClient, projectConfig);
           tr.counselingRecords.push(payload);
         }
 
-        if (!await saveState()) return;
+        if (!await saveState(draft)) {
+          draft.publishing = false;
+          counselingForm.inert = false;
+          return;
+        }
         closeModal('modal-counseling-form');
         refreshAllViews();
         openTraineeDetailModal(traineeId);
@@ -2564,7 +2735,6 @@ const backend = createOjtBackend(createClient, projectConfig);
         document.getElementById('if-id').value = inst.id;
         document.getElementById('if-initials').value = inst.initials;
         document.getElementById('if-name').value = inst.name;
-        document.getElementById('if-emp-id').value = inst.empId || '';
         document.getElementById('if-qualification').value = inst.qualificationDate || '';
         document.getElementById('if-cohort').value = inst.cohort || '';
         document.getElementById('if-status').value = inst.status || '在職';
@@ -2578,7 +2748,6 @@ const backend = createOjtBackend(createClient, projectConfig);
         const id = document.getElementById('if-id').value;
         const initials = document.getElementById('if-initials').value.trim().toUpperCase();
         const name = document.getElementById('if-name').value.trim();
-        const empId = document.getElementById('if-emp-id').value.trim();
         const cohort = document.getElementById('if-cohort').value.trim();
         const status = document.getElementById('if-status').value || '在職';
         const note = document.getElementById('if-note').value.trim();
@@ -2588,14 +2757,13 @@ const backend = createOjtBackend(createClient, projectConfig);
           const inst = appState.instructors.find(i => i.id === id);
           if (inst) {
             if (status !== (inst.status || '在職') && !confirmStatusChange(inst.name, status)) return;
-            Object.assign(inst, { initials, name, empId, cohort, status, note, qualificationDate });
+            Object.assign(inst, { initials, name, cohort, status, note, qualificationDate });
           }
         } else {
           appState.instructors.push({
             id: crypto.randomUUID(),
             initials,
             name,
-            empId,
             cohort,
             status,
             note,
@@ -2712,8 +2880,7 @@ const backend = createOjtBackend(createClient, projectConfig);
         userName.value = user?.name || '';
         userRole.value = user?.role || '學員';
         syncUserNameField();
-        document.getElementById('uf-reissue-group').classList.toggle('hidden', Boolean(user));
-        document.querySelector('#form-user [type="submit"]').textContent = user ? '儲存' : '產生啟用碼';
+        document.querySelector('#form-user [type="submit"]').textContent = user ? '儲存' : '建立帳號';
         openModal('modal-user-form');
       }
 
@@ -2737,13 +2904,12 @@ const backend = createOjtBackend(createClient, projectConfig);
             await reloadAccountTable();
             showToast('帳號設定已儲存', 'success');
           } else {
-            const reissue = document.getElementById('uf-reissue').checked;
-            const { results } = await backend.securedAction('issue-manual-activation', {...fields, reissue});
+            const { results } = await backend.securedAction('provision-account', fields);
             closeModal('modal-user-form');
-            updateActivationPeople();
-            showActivationResults(results);
-            openModal('modal-activation-codes');
-            if (activationCopy.dataset.code) void copyActivationResults();
+            updateProvisionPeople();
+            showProvisionResults(results);
+            openModal('modal-initial-passwords');
+            if (results.some(row => row.password)) await reloadAccountTable();
           }
           document.getElementById('form-user').reset();
         } catch (error) {
@@ -2875,7 +3041,7 @@ const backend = createOjtBackend(createClient, projectConfig);
 
       document.getElementById('btn-dl-instructor-tpl').addEventListener('click', () => {
         if (!isAdministrator()) return;
-        const csv = '\ufeff代字,姓名,員工編號,期別\nEF,張教官,0201,105年特考\n';
+        const csv = '\ufeff代字,姓名,期別\nEF,張教官,105年特考\n';
         const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
@@ -2887,7 +3053,7 @@ const backend = createOjtBackend(createClient, projectConfig);
 
       document.getElementById('btn-dl-trainee-tpl').addEventListener('click', () => {
         if (!isAdministrator()) return;
-        const csv = '\ufeff代字,姓名,員工編號,特考年份,訓練狀態,期別,訓練起始日期,訓練結束日期\nAB,示範學員,1021,114,訓練中,83A期,2026-12-01,2026-12-31\n';
+        const csv = '\ufeff代字,姓名,特考年份,訓練狀態,期別,訓練起始日期,訓練結束日期\nAB,示範學員,114,訓練中,83A期,2026-12-01,2026-12-31\n';
         const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
@@ -2897,62 +3063,63 @@ const backend = createOjtBackend(createClient, projectConfig);
         URL.revokeObjectURL(url);
       });
 
-      const activationRole = document.getElementById('issue-activation-role');
-      const activationPerson = document.getElementById('issue-activation-person');
-      const activationOutput = document.getElementById('activation-issued-codes');
-      const activationCopy = document.getElementById('btn-copy-activation-codes');
-      function updateActivationPeople() {
-        const people = activationRole.value === '學員'
+      const provisionRole = document.getElementById('provision-role');
+      const provisionPerson = document.getElementById('provision-person');
+      const provisionOutput = document.getElementById('provisioned-accounts');
+      const provisionCopy = document.getElementById('btn-copy-initial-passwords');
+      function updateProvisionPeople() {
+        const people = provisionRole.value === '學員'
           ? appState.trainees.filter(person => !isHistoryTraineeStatus(person.status))
           : appState.instructors.filter(person => (person.status || '在職') === '在職');
-        activationPerson.replaceChildren(new Option('選擇名冊人員', ''),
+        provisionPerson.replaceChildren(new Option('選擇名冊人員', ''),
           ...people.map(person => new Option(person.initials + ' ' + person.name, person.id)));
       }
-      function showActivationResults(results) {
+      function showProvisionResults(results) {
         const explanations = {
-          existing: '已有登入帳號', pending: '已有待用啟用碼，可重新發行',
+          existing: '已有登入帳號', failed: '帳號建立失敗，請再試一次',
+          cleanup: '帳號建立未完成，請由 Supabase 管理者核對',
           ambiguous: '現役名冊的代字重複', inactive: '目前不符合啟用條件'
         };
-        activationOutput.value = results.map(row => row.error ||
-          [row.account, row.name, row.code || explanations[row.result]].filter(Boolean).join('  ')).join('\n');
-        const singleCode = results.length === 1 ? results[0].code : '';
-        if (singleCode) activationCopy.dataset.code = singleCode;
-        else delete activationCopy.dataset.code;
-        activationCopy.textContent = singleCode ? '複製啟用碼' : '複製';
-        activationOutput.classList.toggle('hidden', !results.length);
-        activationCopy.classList.toggle('hidden', !results.some(row => row.code));
+        provisionOutput.value = results.map(row => row.error ||
+          [row.account, row.name, row.password || explanations[row.result]].filter(Boolean).join('  ')).join('\n');
+        const singlePassword = results.length === 1 ? results[0].password : '';
+        if (singlePassword) provisionCopy.dataset.password = singlePassword;
+        else delete provisionCopy.dataset.password;
+        provisionCopy.textContent = singlePassword ? '複製初始密碼' : '複製';
+        provisionOutput.classList.toggle('hidden', !results.length);
+        provisionCopy.classList.toggle('hidden', !results.some(row => row.password));
       }
-      document.getElementById('btn-manage-activation').addEventListener('click', () => {
+      document.getElementById('btn-manage-initial-passwords').addEventListener('click', () => {
         if (!isAdministrator()) return;
-        updateActivationPeople();
-        openModal('modal-activation-codes');
+        updateProvisionPeople();
+        openModal('modal-initial-passwords');
       });
-      activationRole.addEventListener('change', updateActivationPeople);
-      async function copyActivationResults(selectOnFailure = false) {
-        const code = activationCopy.dataset.code;
+      provisionRole.addEventListener('change', updateProvisionPeople);
+      async function copyProvisionResults(selectOnFailure = false) {
+        const password = provisionCopy.dataset.password;
         try {
-          await navigator.clipboard.writeText(code || activationOutput.value);
-          showToast(code ? '已複製完整啟用碼。' : '已複製啟用碼及結果。', 'success');
+          await navigator.clipboard.writeText(password || provisionOutput.value);
+          showToast(password ? '已複製初始密碼。' : '已複製帳號及處理結果。', 'success');
         } catch {
           if (!selectOnFailure) return;
-          const start = code ? activationOutput.value.lastIndexOf(code) : 0;
-          activationOutput.focus();
-          activationOutput.setSelectionRange(start, code ? start + code.length : activationOutput.value.length);
+          const start = password ? provisionOutput.value.lastIndexOf(password) : 0;
+          provisionOutput.focus();
+          provisionOutput.setSelectionRange(start, password ? start + password.length : provisionOutput.value.length);
           showToast('已選取文字，請使用裝置的複製功能。', 'success');
         }
       }
-      activationCopy.addEventListener('click', () => void copyActivationResults(true));
-      document.getElementById('form-issue-activation').addEventListener('submit', async e => {
+      provisionCopy.addEventListener('click', () => void copyProvisionResults(true));
+      document.getElementById('form-provision-roster-account').addEventListener('submit', async e => {
         e.preventDefault();
-        if (!isAdministrator() || !activationPerson.value) return;
-        if (!window.confirm('要為此人員產生啟用碼嗎？重發會使先前的啟用碼失效。')) return;
+        if (!isAdministrator() || !provisionPerson.value) return;
+        if (!window.confirm('要為此人員建立帳號及初始密碼嗎？若已有帳號，會保留原密碼。')) return;
         authenticating = true;
         try {
-          const { results } = await backend.securedAction('issue-activations', {
-            role: activationRole.value, ids: [activationPerson.value], reissue: true
+          const { results } = await backend.securedAction('provision-roster', {
+            role: provisionRole.value, ids: [provisionPerson.value]
           });
-          showActivationResults(results);
-          if (activationCopy.dataset.code) void copyActivationResults();
+          showProvisionResults(results);
+          if (results.some(row => row.password)) await reloadAccountTable();
         } catch (error) {
           showToast(error.message, 'error');
         } finally {
@@ -2978,20 +3145,21 @@ const backend = createOjtBackend(createClient, projectConfig);
         const results = [];
         authenticating = true;
         try {
-          for (let offset = 0; offset < ids.length; offset += 50) {
-            const batch = ids.slice(offset, offset + 50);
+          for (let offset = 0; offset < ids.length; offset += 15) {
+            const batch = ids.slice(offset, offset + 15);
             try {
-              const response = await backend.securedAction('issue-activations', { role, ids: batch });
+              const response = await backend.securedAction('provision-roster', { role, ids: batch });
               results.push(...response.results);
             } catch {
-              results.push({ error: '有 ' + batch.length + ' 筆未取得啟用碼。名冊已匯入，可從「啟用碼」重新發行。' });
+              results.push({ error: '有 ' + batch.length + ' 筆未完成帳號建立。名冊已匯入，可從「初始密碼」為尚無帳號的人員補建。' });
             }
           }
-          activationRole.value = role;
-          updateActivationPeople();
+          provisionRole.value = role;
+          updateProvisionPeople();
           closeModal('modal-roster-import');
-          showActivationResults(results);
-          openModal('modal-activation-codes');
+          showProvisionResults(results);
+          openModal('modal-initial-passwords');
+          if (results.some(row => row.password)) await reloadAccountTable().catch(error => showToast(error.message, 'error'));
         } finally {
           authenticating = false;
         }
@@ -3017,8 +3185,9 @@ const backend = createOjtBackend(createClient, projectConfig);
 
           const heading = text.trimStart().split(/\r?\n/, 1)[0].split(/[,\t]/)
             .map(column => column.trim().replace(/^"|"$/g, '')).join(',');
-          const templateRole = heading === '代字,姓名,員工編號,期別' ? '指導教官' :
-            ['代字,姓名,員工編號,特考年份,訓練狀態,期別',
+          const templateRole = heading === ['代字,姓名,期別', '代字,姓名,員工編號,期別'].includes(heading) ? '指導教官' :
+            ['代字,姓名,特考年份,訓練狀態,期別', '代字,姓名,特考年份,訓練狀態,期別,訓練起始日期,訓練結束日期',
+              '代字,姓名,員工編號,特考年份,訓練狀態,期別',
               '代字,姓名,員工編號,特考年份,訓練狀態,期別,訓練起始日期,訓練結束日期'].includes(heading) ? '學員' : '';
           if (templateRole && templateRole !== role) {
             rosterPreview.textContent = '檔案範本與選擇的名冊類型不符，請重新選擇。';
@@ -3051,7 +3220,6 @@ const backend = createOjtBackend(createClient, projectConfig);
             id: newId,
             initials: row.initials,
             name: row.name,
-            empId: row.empId,
             examYear: row.examYear,
             trainingStart: row.trainingStart,
             trainingEnd: row.trainingEnd,
@@ -3077,7 +3245,6 @@ const backend = createOjtBackend(createClient, projectConfig);
             id,
             initials: row.initials,
             name: row.name,
-            empId: row.empId,
             cohort: row.cohort,
             status: '在職',
             note: ''
