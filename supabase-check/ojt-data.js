@@ -106,6 +106,19 @@ export function projectOjtState(rows, defaults = {}) {
   };
 }
 
+function preserveTrainingCycles(before, after) {
+  if (!before?.types) return after;
+  const types = { ...after?.types };
+  for (const [type, previous] of Object.entries(before.types)) {
+    const incoming = types[type];
+    if (!incoming || Number(incoming.round) < Number(previous.round)
+      || (Number(incoming.round) === Number(previous.round) && previous.closed)) {
+      types[type] = previous;
+    }
+  }
+  return { ...before, ...after, types };
+}
+
 export function createOjtBackend(createClient, config) {
   const { url, publicKey } = config;
   const db = createClient(url, publicKey, {
@@ -255,7 +268,11 @@ export function createOjtBackend(createClient, config) {
       const { users, ...expected } = raw;
       let changes;
       try {
-        changes = computeOjtChanges(baseline, backup, raw, profile, { preserveAuthors: true });
+        const existingCycles = new Map(baseline.trainees.map(trainee => [trainee.id, trainee.trainingCycles]));
+        const restored = { ...backup, trainees: backup.trainees.map(trainee => ({
+          ...trainee, trainingCycles: preserveTrainingCycles(existingCycles.get(trainee.id), trainee.trainingCycles)
+        })) };
+        changes = computeOjtChanges(baseline, restored, raw, profile, { preserveAuthors: true });
       } catch {
         throw new Error('備份內容格式不符或包含重複資料，未進行還原。');
       }

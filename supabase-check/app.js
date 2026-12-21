@@ -1,5 +1,5 @@
 import { createClient } from './sdk.js';
-import { createOjtBackend } from './ojt-data.js?v=training-rounds-1';
+import { createOjtBackend } from './ojt-data.js?v=record-corrections-1';
 const projectConfig = await fetch(new URL('./project.json', import.meta.url)).then(response => {
   if (!response.ok) throw new Error('無法讀取 OJT 專案設定。');
   return response.json();
@@ -187,6 +187,15 @@ const backend = createOjtBackend(createClient, projectConfig);
       trainee.trainingCycles = { lastType, types };
       trainee.status = status;
       return true;
+    }
+
+    function rememberTrainingCycle(trainee, type) {
+      if (!TRAINING_TYPES.includes(type)) return;
+      const existing = trainee.trainingCycles || {};
+      trainee.trainingCycles = {
+        ...existing, lastType: existing.lastType || latestTrainingType(trainee) || type,
+        types: { ...existing.types, [type]: trainingCycle(trainee, type) }
+      };
     }
 
     function trainingRoundLabel(type, round) {
@@ -661,6 +670,8 @@ const backend = createOjtBackend(createClient, projectConfig);
 
     function canWriteCounselingRecord(trainee, record = null) {
       if (!trainee || isTraineeLocked(trainee)) return false;
+      const type = traineeStatusLabel(trainee.status);
+      if (!record && TRAINING_TYPES.includes(type) && trainingCycle(trainee, type).closed) return false;
       if (isAdminLike()) return !record || isAdministrator();
       if (!isInstructor()) return false;
       const instructor = appState.instructors.find(i => i.initials === currentUser.initials && i.status !== '調職');
@@ -1120,7 +1131,7 @@ const backend = createOjtBackend(createClient, projectConfig);
                 檢視
               </button>
               ${canEditRec ? `<button type="button" data-edit-record="${tr.id}|${rec.id}" class="px-2.5 py-1.5 rounded-xl border border-[#D8D1C5] bg-white hover:bg-[#F3EFE7] text-xs text-[#2D2620]">編輯</button>` : ''}
-              ${isAdminLike() && !locked ? `<button type="button" data-delete-record="${tr.id}|${rec.id}" class="px-2.5 py-1.5 rounded-xl border border-[#E0B2AA] bg-[#FCF4F2] text-xs text-[#8C372C]">刪除</button>` : ''}
+              ${isAdministrator() && !locked ? `<button type="button" data-delete-record="${tr.id}|${rec.id}" class="px-2.5 py-1.5 rounded-xl border border-[#E0B2AA] bg-[#FCF4F2] text-xs text-[#8C372C]">刪除</button>` : ''}
             </div>
           </div>`;
       }).join('');
@@ -1590,6 +1601,26 @@ const backend = createOjtBackend(createClient, projectConfig);
       document.getElementById('cf-draft-retry').classList.toggle('hidden', !retry);
     }
 
+    function showCounselingRoundOptions(draft, trainee, type, preferred) {
+      const select = document.getElementById('cf-training-round');
+      const available = new Set(trainingRoundsShown(trainee, type));
+      available.add(trainingCycle(trainee, type).round);
+      const rounds = [...available].sort((a, b) => a - b);
+      select.replaceChildren(...rounds.map(round => new Option(`第 ${round} 次`, String(round))));
+      select.value = String(available.has(preferred) ? preferred : rounds.at(-1));
+      draft.trainingRound = Number(select.value);
+    }
+
+    function showCounselingFormVersion(draft, type) {
+      const form712 = type !== '職前訓練';
+      draft.formVersion = form712 ? '7-12' : 'pre-service';
+      const heading = draft.recordId ? '編輯輔導紀錄表' : '新增輔導紀錄表';
+      document.getElementById('cf-title').textContent = form712 ? `${heading}（表 7-12）` : heading;
+      document.getElementById('cf-header-training-type').textContent = trainingRoundLabel(type, draft.trainingRound);
+      document.getElementById('cf-exam-year-group').classList.toggle('hidden', form712);
+      document.getElementById('cf-exam-year').required = !form712;
+    }
+
     function snapshotCounselingForm() {
       const type = currentCounselingType();
       const trainee = appState.trainees.find(t => t.id === counselingDraft.traineeId);
@@ -1609,9 +1640,18 @@ const backend = createOjtBackend(createClient, projectConfig);
         || !snapshot.fields.every(value => typeof value === 'string') || !Array.isArray(snapshot.ratings)) {
         throw new Error('雲端草稿的格式無法讀取。');
       }
+      const draft = counselingDraft;
       const chooser = document.getElementById('cf-training-type');
-      if (!chooser.disabled && IN_SERVICE_STATUSES.includes(snapshot.trainingType)) chooser.value = snapshot.trainingType;
-      document.getElementById('cf-header-training-type').textContent = trainingRoundLabel(currentCounselingType(), counselingDraft.trainingRound);
+      if (!chooser.disabled && Array.from(chooser.options).some(option => option.value === snapshot.trainingType)) {
+        chooser.value = snapshot.trainingType;
+      }
+      const type = currentCounselingType();
+      if (draft.canReassign && TRAINING_TYPES.includes(type)) {
+        const trainee = appState.trainees.find(item => item.id === draft.traineeId);
+        showCounselingRoundOptions(draft, trainee, type, trainingRound(snapshot.trainingRound));
+      }
+      document.getElementById('cf-training-round-group').classList.toggle('hidden', !draft.canReassign || !TRAINING_TYPES.includes(type));
+      showCounselingFormVersion(draft, type);
       counselingDraftFields.forEach((key, index) => {
         const field = document.getElementById('cf-' + key);
         if (!field.readOnly) field.value = snapshot.fields[index];
@@ -1740,22 +1780,22 @@ const backend = createOjtBackend(createClient, projectConfig);
       const formVersion = counselingFormVersion(tr, existing);
       const needsClassification = trainingType === UNCLASSIFIED_TRAINING;
       const chooser = document.getElementById('cf-training-type');
-      chooser.value = '';
-      chooser.disabled = !needsClassification;
-      chooser.required = needsClassification;
-      document.getElementById('cf-training-type-group').classList.toggle('hidden', !needsClassification);
+      const canReassign = Boolean(existing && isAdministrator());
+      const choices = canReassign ? TRAINING_TYPES : IN_SERVICE_STATUSES;
+      chooser.replaceChildren(new Option('請選擇訓練類型', ''), ...choices.map(type => new Option(type, type)));
+      chooser.value = canReassign && !needsClassification ? trainingType : '';
+      chooser.disabled = !needsClassification && !canReassign;
+      chooser.required = !chooser.disabled;
+      document.getElementById('cf-training-type-group').classList.toggle('hidden', chooser.disabled);
+      document.getElementById('cf-training-round-group').classList.toggle('hidden', !canReassign || needsClassification);
       const round = existing ? trainingRound(existing.trainingRound) : trainingCycle(tr, trainingType).round;
-      document.getElementById('cf-header-training-type').textContent = trainingRoundLabel(trainingType, round);
       counselingDraft = {
-        ownerId: currentUser.id, traineeId, recordId, formVersion, trainingType, trainingRound: round,
+        ownerId: currentUser.id, traineeId, recordId, formVersion, trainingType, trainingRound: round, canReassign,
         scopeType: recordId || needsClassification ? '' : trainingType,
         base: '', revision: null, loaded: false
       };
-      const heading = existing ? '編輯輔導紀錄表' : '新增輔導紀錄表';
-      const form712 = formVersion === '7-12';
-      document.getElementById('cf-title').textContent = form712 ? `${heading}（表 7-12）` : heading;
-      document.getElementById('cf-exam-year-group').classList.toggle('hidden', form712);
-      document.getElementById('cf-exam-year').required = !form712;
+      if (canReassign && !needsClassification) showCounselingRoundOptions(counselingDraft, tr, trainingType, round);
+      showCounselingFormVersion(counselingDraft, trainingType);
       document.getElementById('cf-trainee-name').textContent = `${tr.initials} ${tr.name}`;
       document.getElementById('cf-trainee-cohort').textContent = tr.cohort || '';
 
@@ -2848,18 +2888,29 @@ const backend = createOjtBackend(createClient, projectConfig);
         }
       });
 
-      document.getElementById('cf-training-type').addEventListener('change', () => {
+      function updateCounselingPlacement(typeChanged) {
         const draft = counselingDraft;
         if (!draft) return;
         const trainee = appState.trainees.find(t => t.id === draft.traineeId);
         const type = currentCounselingType();
-        document.getElementById('cf-header-training-type').textContent = trainingRoundLabel(type, draft.trainingRound);
-        document.getElementById('cf-week').value = nextTrainingWeek(trainee, type, draft.trainingRound, draft.recordId);
-        const legacyRecord = (trainee.counselingRecords || []).find(record => record.id === draft.recordId);
-        const priorPeriod = legacyRecord && trainingTotals(trainee, trainingTypeForRecord(legacyRecord), trainingRound(legacyRecord.trainingRound))
-          .find(entry => entry.record.id === legacyRecord.id)?.periodHours;
+        const classified = TRAINING_TYPES.includes(type);
+        document.getElementById('cf-training-round-group').classList.toggle('hidden', !draft.canReassign || !classified);
+        if (draft.canReassign && classified) {
+          if (typeChanged) showCounselingRoundOptions(draft, trainee, type);
+          else draft.trainingRound = Number(document.getElementById('cf-training-round').value);
+        }
+        showCounselingFormVersion(draft, type);
+        if (!classified) return;
+        const original = (trainee.counselingRecords || []).find(record => record.id === draft.recordId);
+        const samePlacement = original && trainingTypeForRecord(original) === type
+          && trainingRound(original.trainingRound) === draft.trainingRound;
+        document.getElementById('cf-week').value = samePlacement ? original.week : nextTrainingWeek(trainee, type, draft.trainingRound, draft.recordId);
+        const priorPeriod = original && trainingTotals(trainee, trainingTypeForRecord(original), trainingRound(original.trainingRound))
+          .find(entry => entry.record.id === original.id)?.periodHours;
         updateCounselingHoursPreview(priorPeriod);
-      });
+      }
+      document.getElementById('cf-training-type').addEventListener('change', () => updateCounselingPlacement(true));
+      document.getElementById('cf-training-round').addEventListener('change', () => updateCounselingPlacement(false));
       document.getElementById('cf-week').addEventListener('change', updateCounselingHoursPreview);
       document.getElementById('cf-date-start').addEventListener('change', updateCounselingHoursPreview);
       document.getElementById('cf-date-end').addEventListener('change', updateCounselingHoursPreview);
@@ -2926,7 +2977,9 @@ const backend = createOjtBackend(createClient, projectConfig);
         if (!TRAINING_TYPES.includes(type)) return;
         const candidate = counselorWeekInputs(draft, type);
         const { dateStart, dateEnd, week } = candidate;
-        const weekChanged = !existing || existing.week !== week || trainingTypeForRecord(existing) !== type;
+        const moved = existing && (trainingTypeForRecord(existing) !== type
+          || trainingRound(existing.trainingRound) !== draft.trainingRound);
+        const weekChanged = !existing || existing.week !== week || moved;
         if (weekChanged && trainingTotals(tr, type, draft.trainingRound).some(({ record }) => record.week === week && record.id !== recordId)) {
           showToast(`${trainingRoundLabel(type, draft.trainingRound)}的第 ${week} 週已有紀錄表，請確認週數。`, 'error');
           document.getElementById('cf-week').focus();
@@ -2975,6 +3028,10 @@ const backend = createOjtBackend(createClient, projectConfig);
 
         tr.counselingRecords = tr.counselingRecords || [];
         if (recordId) {
+          if (moved && isAdministrator()) {
+            rememberTrainingCycle(tr, trainingTypeForRecord(existing));
+            rememberTrainingCycle(tr, type);
+          }
           const idx = tr.counselingRecords.findIndex(r => r.id === recordId);
           if (idx >= 0) tr.counselingRecords[idx] = { ...tr.counselingRecords[idx], ...payload };
         } else {
@@ -3801,8 +3858,10 @@ const backend = createOjtBackend(createClient, projectConfig);
           const [tid, rid] = delRecBtn.dataset.deleteRecord.split('|');
           const tr = appState.trainees.find(t => t.id === tid);
           const record = tr?.counselingRecords?.find(item => item.id === rid);
-          if (record && isAdminLike() && !isTraineeLocked(tr) &&
-              window.confirm(`確定刪除「${tr.name}」第 ${record.week} 週的輔導紀錄表？`)) {
+          const type = record && trainingTypeForRecord(record);
+          if (record && isAdministrator() && !isTraineeLocked(tr) &&
+              window.confirm(`確定刪除「${tr.name}」${trainingRoundLabel(type, trainingRound(record.trainingRound))}第 ${record.week} 週的輔導紀錄表？訓練次別會保留。`)) {
+            rememberTrainingCycle(tr, type);
             tr.counselingRecords = (tr.counselingRecords || []).filter(r => r.id !== rid);
             if (!await saveState()) return;
             refreshAllViews();

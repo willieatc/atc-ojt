@@ -659,14 +659,15 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       <form id="form-counseling" class="min-w-0 flex-1 overflow-y-auto p-5 space-y-5">
         <input id="cf-trainee-id" type="hidden" />
         <input id="cf-record-id" type="hidden" />
-        <div id="cf-training-type-group" class="hidden">
-          <label for="cf-training-type" class="block mb-1 text-xs font-medium text-[#5C534A]">確認在職訓練類型</label>
-          <select id="cf-training-type" class="rounded-xl border border-[#D8D1C5] bg-white px-3 py-2 text-sm">
-            <option value="">請選擇訓練類型</option>
-            <option value="強化訓練">強化訓練</option>
-            <option value="調職訓練">調職訓練</option>
-            <option value="補救訓練">補救訓練</option>
-          </select>
+        <div id="cf-training-type-group" class="hidden flex flex-wrap items-end gap-3">
+          <div>
+            <label for="cf-training-type" class="block mb-1 text-xs font-medium text-[#5C534A]">訓練類型</label>
+            <select id="cf-training-type" class="rounded-xl border border-[#D8D1C5] bg-white px-3 py-2 text-sm"></select>
+          </div>
+          <div id="cf-training-round-group" class="hidden">
+            <label for="cf-training-round" class="block mb-1 text-xs font-medium text-[#5C534A]">訓練次別</label>
+            <select id="cf-training-round" class="rounded-xl border border-[#D8D1C5] bg-white px-3 py-2 text-sm"></select>
+          </div>
         </div>
 
         <div class="rounded-xl border border-[#E5E0D6] bg-[#FAF8F3] p-4 space-y-3">
@@ -22534,7 +22535,7 @@ function applyOjtChanges(raw, changes) {
   return next;
 }
 
-// ojt-data.js?v=training-rounds-1
+// ojt-data.js?v=record-corrections-1
 var sources = {
   trainees: "ojt_trainees",
   instructors: "ojt_instructors",
@@ -22634,6 +22635,17 @@ function projectOjtState(rows, defaults = {}) {
       instructorInitials: row.instructor_initials || ""
     }))
   };
+}
+function preserveTrainingCycles(before, after) {
+  if (!before?.types) return after;
+  const types = { ...after?.types };
+  for (const [type, previous] of Object.entries(before.types)) {
+    const incoming = types[type];
+    if (!incoming || Number(incoming.round) < Number(previous.round) || Number(incoming.round) === Number(previous.round) && previous.closed) {
+      types[type] = previous;
+    }
+  }
+  return { ...before, ...after, types };
 }
 function createOjtBackend(createClient2, config) {
   const { url, publicKey } = config;
@@ -22778,7 +22790,12 @@ function createOjtBackend(createClient2, config) {
       const { users, ...expected } = raw;
       let changes;
       try {
-        changes = computeOjtChanges(baseline, backup, raw, profile, { preserveAuthors: true });
+        const existingCycles = new Map(baseline.trainees.map((trainee) => [trainee.id, trainee.trainingCycles]));
+        const restored = { ...backup, trainees: backup.trainees.map((trainee) => ({
+          ...trainee,
+          trainingCycles: preserveTrainingCycles(existingCycles.get(trainee.id), trainee.trainingCycles)
+        })) };
+        changes = computeOjtChanges(baseline, restored, raw, profile, { preserveAuthors: true });
       } catch {
         throw new Error("\u5099\u4EFD\u5167\u5BB9\u683C\u5F0F\u4E0D\u7B26\u6216\u5305\u542B\u91CD\u8907\u8CC7\u6599\uFF0C\u672A\u9032\u884C\u9084\u539F\u3002");
       }
@@ -22978,6 +22995,15 @@ function changeTraineeStatus(trainee, status) {
   trainee.trainingCycles = { lastType, types };
   trainee.status = status;
   return true;
+}
+function rememberTrainingCycle(trainee, type) {
+  if (!TRAINING_TYPES.includes(type)) return;
+  const existing = trainee.trainingCycles || {};
+  trainee.trainingCycles = {
+    ...existing,
+    lastType: existing.lastType || latestTrainingType(trainee) || type,
+    types: { ...existing.types, [type]: trainingCycle(trainee, type) }
+  };
 }
 function trainingRoundLabel(type, round) {
   return `${type}\u30FB\u7B2C ${round} \u6B21`;
@@ -23373,6 +23399,8 @@ function isTraineeLocked(trainee) {
 }
 function canWriteCounselingRecord(trainee, record = null) {
   if (!trainee || isTraineeLocked(trainee)) return false;
+  const type = traineeStatusLabel(trainee.status);
+  if (!record && TRAINING_TYPES.includes(type) && trainingCycle(trainee, type).closed) return false;
   if (isAdminLike()) return !record || isAdministrator();
   if (!isInstructor()) return false;
   const instructor = appState.instructors.find((i) => i.initials === currentUser.initials && i.status !== "\u8ABF\u8077");
@@ -23759,7 +23787,7 @@ function renderTraineeRecordsList(tr, locked, trainings = traineeDetailTrainings
                 \u6AA2\u8996
               </button>
               ${canEditRec ? `<button type="button" data-edit-record="${tr.id}|${rec.id}" class="px-2.5 py-1.5 rounded-xl border border-[#D8D1C5] bg-white hover:bg-[#F3EFE7] text-xs text-[#2D2620]">\u7DE8\u8F2F</button>` : ""}
-              ${isAdminLike() && !locked ? `<button type="button" data-delete-record="${tr.id}|${rec.id}" class="px-2.5 py-1.5 rounded-xl border border-[#E0B2AA] bg-[#FCF4F2] text-xs text-[#8C372C]">\u522A\u9664</button>` : ""}
+              ${isAdministrator() && !locked ? `<button type="button" data-delete-record="${tr.id}|${rec.id}" class="px-2.5 py-1.5 rounded-xl border border-[#E0B2AA] bg-[#FCF4F2] text-xs text-[#8C372C]">\u522A\u9664</button>` : ""}
             </div>
           </div>`;
   }).join("");
@@ -24202,6 +24230,24 @@ function draftStatus(message, retry = false) {
   document.getElementById("cf-draft-status").textContent = message;
   document.getElementById("cf-draft-retry").classList.toggle("hidden", !retry);
 }
+function showCounselingRoundOptions(draft, trainee, type, preferred) {
+  const select = document.getElementById("cf-training-round");
+  const available = new Set(trainingRoundsShown(trainee, type));
+  available.add(trainingCycle(trainee, type).round);
+  const rounds = [...available].sort((a, b) => a - b);
+  select.replaceChildren(...rounds.map((round) => new Option(`\u7B2C ${round} \u6B21`, String(round))));
+  select.value = String(available.has(preferred) ? preferred : rounds.at(-1));
+  draft.trainingRound = Number(select.value);
+}
+function showCounselingFormVersion(draft, type) {
+  const form712 = type !== "\u8077\u524D\u8A13\u7DF4";
+  draft.formVersion = form712 ? "7-12" : "pre-service";
+  const heading = draft.recordId ? "\u7DE8\u8F2F\u8F14\u5C0E\u7D00\u9304\u8868" : "\u65B0\u589E\u8F14\u5C0E\u7D00\u9304\u8868";
+  document.getElementById("cf-title").textContent = form712 ? `${heading}\uFF08\u8868 7-12\uFF09` : heading;
+  document.getElementById("cf-header-training-type").textContent = trainingRoundLabel(type, draft.trainingRound);
+  document.getElementById("cf-exam-year-group").classList.toggle("hidden", form712);
+  document.getElementById("cf-exam-year").required = !form712;
+}
 function snapshotCounselingForm() {
   const type = currentCounselingType();
   const trainee = appState.trainees.find((t) => t.id === counselingDraft.traineeId);
@@ -24223,9 +24269,18 @@ function applyDraft(snapshot) {
   if (!Array.isArray(snapshot?.fields) || snapshot.fields.length !== counselingDraftFields.length || !snapshot.fields.every((value) => typeof value === "string") || !Array.isArray(snapshot.ratings)) {
     throw new Error("\u96F2\u7AEF\u8349\u7A3F\u7684\u683C\u5F0F\u7121\u6CD5\u8B80\u53D6\u3002");
   }
+  const draft = counselingDraft;
   const chooser = document.getElementById("cf-training-type");
-  if (!chooser.disabled && IN_SERVICE_STATUSES.includes(snapshot.trainingType)) chooser.value = snapshot.trainingType;
-  document.getElementById("cf-header-training-type").textContent = trainingRoundLabel(currentCounselingType(), counselingDraft.trainingRound);
+  if (!chooser.disabled && Array.from(chooser.options).some((option) => option.value === snapshot.trainingType)) {
+    chooser.value = snapshot.trainingType;
+  }
+  const type = currentCounselingType();
+  if (draft.canReassign && TRAINING_TYPES.includes(type)) {
+    const trainee = appState.trainees.find((item) => item.id === draft.traineeId);
+    showCounselingRoundOptions(draft, trainee, type, trainingRound(snapshot.trainingRound));
+  }
+  document.getElementById("cf-training-round-group").classList.toggle("hidden", !draft.canReassign || !TRAINING_TYPES.includes(type));
+  showCounselingFormVersion(draft, type);
   counselingDraftFields.forEach((key, index) => {
     const field = document.getElementById("cf-" + key);
     if (!field.readOnly) field.value = snapshot.fields[index];
@@ -24347,12 +24402,15 @@ function openCounselingFormModal(traineeId, recordId = "") {
   const formVersion = counselingFormVersion(tr, existing);
   const needsClassification = trainingType === UNCLASSIFIED_TRAINING;
   const chooser = document.getElementById("cf-training-type");
-  chooser.value = "";
-  chooser.disabled = !needsClassification;
-  chooser.required = needsClassification;
-  document.getElementById("cf-training-type-group").classList.toggle("hidden", !needsClassification);
+  const canReassign = Boolean(existing && isAdministrator());
+  const choices = canReassign ? TRAINING_TYPES : IN_SERVICE_STATUSES;
+  chooser.replaceChildren(new Option("\u8ACB\u9078\u64C7\u8A13\u7DF4\u985E\u578B", ""), ...choices.map((type) => new Option(type, type)));
+  chooser.value = canReassign && !needsClassification ? trainingType : "";
+  chooser.disabled = !needsClassification && !canReassign;
+  chooser.required = !chooser.disabled;
+  document.getElementById("cf-training-type-group").classList.toggle("hidden", chooser.disabled);
+  document.getElementById("cf-training-round-group").classList.toggle("hidden", !canReassign || needsClassification);
   const round = existing ? trainingRound(existing.trainingRound) : trainingCycle(tr, trainingType).round;
-  document.getElementById("cf-header-training-type").textContent = trainingRoundLabel(trainingType, round);
   counselingDraft = {
     ownerId: currentUser.id,
     traineeId,
@@ -24360,16 +24418,14 @@ function openCounselingFormModal(traineeId, recordId = "") {
     formVersion,
     trainingType,
     trainingRound: round,
+    canReassign,
     scopeType: recordId || needsClassification ? "" : trainingType,
     base: "",
     revision: null,
     loaded: false
   };
-  const heading = existing ? "\u7DE8\u8F2F\u8F14\u5C0E\u7D00\u9304\u8868" : "\u65B0\u589E\u8F14\u5C0E\u7D00\u9304\u8868";
-  const form712 = formVersion === "7-12";
-  document.getElementById("cf-title").textContent = form712 ? `${heading}\uFF08\u8868 7-12\uFF09` : heading;
-  document.getElementById("cf-exam-year-group").classList.toggle("hidden", form712);
-  document.getElementById("cf-exam-year").required = !form712;
+  if (canReassign && !needsClassification) showCounselingRoundOptions(counselingDraft, tr, trainingType, round);
+  showCounselingFormVersion(counselingDraft, trainingType);
   document.getElementById("cf-trainee-name").textContent = `${tr.initials} ${tr.name}`;
   document.getElementById("cf-trainee-cohort").textContent = tr.cohort || "";
   if (existing) {
@@ -25391,17 +25447,27 @@ function bindAllEvents() {
       event.returnValue = "";
     }
   });
-  document.getElementById("cf-training-type").addEventListener("change", () => {
+  function updateCounselingPlacement(typeChanged) {
     const draft = counselingDraft;
     if (!draft) return;
     const trainee = appState.trainees.find((t) => t.id === draft.traineeId);
     const type = currentCounselingType();
-    document.getElementById("cf-header-training-type").textContent = trainingRoundLabel(type, draft.trainingRound);
-    document.getElementById("cf-week").value = nextTrainingWeek(trainee, type, draft.trainingRound, draft.recordId);
-    const legacyRecord = (trainee.counselingRecords || []).find((record) => record.id === draft.recordId);
-    const priorPeriod = legacyRecord && trainingTotals(trainee, trainingTypeForRecord(legacyRecord), trainingRound(legacyRecord.trainingRound)).find((entry) => entry.record.id === legacyRecord.id)?.periodHours;
+    const classified = TRAINING_TYPES.includes(type);
+    document.getElementById("cf-training-round-group").classList.toggle("hidden", !draft.canReassign || !classified);
+    if (draft.canReassign && classified) {
+      if (typeChanged) showCounselingRoundOptions(draft, trainee, type);
+      else draft.trainingRound = Number(document.getElementById("cf-training-round").value);
+    }
+    showCounselingFormVersion(draft, type);
+    if (!classified) return;
+    const original = (trainee.counselingRecords || []).find((record) => record.id === draft.recordId);
+    const samePlacement = original && trainingTypeForRecord(original) === type && trainingRound(original.trainingRound) === draft.trainingRound;
+    document.getElementById("cf-week").value = samePlacement ? original.week : nextTrainingWeek(trainee, type, draft.trainingRound, draft.recordId);
+    const priorPeriod = original && trainingTotals(trainee, trainingTypeForRecord(original), trainingRound(original.trainingRound)).find((entry) => entry.record.id === original.id)?.periodHours;
     updateCounselingHoursPreview(priorPeriod);
-  });
+  }
+  document.getElementById("cf-training-type").addEventListener("change", () => updateCounselingPlacement(true));
+  document.getElementById("cf-training-round").addEventListener("change", () => updateCounselingPlacement(false));
   document.getElementById("cf-week").addEventListener("change", updateCounselingHoursPreview);
   document.getElementById("cf-date-start").addEventListener("change", updateCounselingHoursPreview);
   document.getElementById("cf-date-end").addEventListener("change", updateCounselingHoursPreview);
@@ -25466,7 +25532,8 @@ function bindAllEvents() {
     if (!TRAINING_TYPES.includes(type)) return;
     const candidate = counselorWeekInputs(draft, type);
     const { dateStart, dateEnd, week } = candidate;
-    const weekChanged = !existing || existing.week !== week || trainingTypeForRecord(existing) !== type;
+    const moved = existing && (trainingTypeForRecord(existing) !== type || trainingRound(existing.trainingRound) !== draft.trainingRound);
+    const weekChanged = !existing || existing.week !== week || moved;
     if (weekChanged && trainingTotals(tr, type, draft.trainingRound).some(({ record }) => record.week === week && record.id !== recordId)) {
       showToast(`${trainingRoundLabel(type, draft.trainingRound)}\u7684\u7B2C ${week} \u9031\u5DF2\u6709\u7D00\u9304\u8868\uFF0C\u8ACB\u78BA\u8A8D\u9031\u6578\u3002`, "error");
       document.getElementById("cf-week").focus();
@@ -25509,6 +25576,10 @@ function bindAllEvents() {
     }
     tr.counselingRecords = tr.counselingRecords || [];
     if (recordId) {
+      if (moved && isAdministrator()) {
+        rememberTrainingCycle(tr, trainingTypeForRecord(existing));
+        rememberTrainingCycle(tr, type);
+      }
       const idx = tr.counselingRecords.findIndex((r) => r.id === recordId);
       if (idx >= 0) tr.counselingRecords[idx] = { ...tr.counselingRecords[idx], ...payload };
     } else {
@@ -26278,7 +26349,9 @@ function bindAllEvents() {
       const [tid, rid] = delRecBtn.dataset.deleteRecord.split("|");
       const tr = appState.trainees.find((t) => t.id === tid);
       const record = tr?.counselingRecords?.find((item) => item.id === rid);
-      if (record && isAdminLike() && !isTraineeLocked(tr) && window.confirm(`\u78BA\u5B9A\u522A\u9664\u300C${tr.name}\u300D\u7B2C ${record.week} \u9031\u7684\u8F14\u5C0E\u7D00\u9304\u8868\uFF1F`)) {
+      const type = record && trainingTypeForRecord(record);
+      if (record && isAdministrator() && !isTraineeLocked(tr) && window.confirm(`\u78BA\u5B9A\u522A\u9664\u300C${tr.name}\u300D${trainingRoundLabel(type, trainingRound(record.trainingRound))}\u7B2C ${record.week} \u9031\u7684\u8F14\u5C0E\u7D00\u9304\u8868\uFF1F\u8A13\u7DF4\u6B21\u5225\u6703\u4FDD\u7559\u3002`)) {
+        rememberTrainingCycle(tr, type);
         tr.counselingRecords = (tr.counselingRecords || []).filter((r) => r.id !== rid);
         if (!await saveState()) return;
         refreshAllViews();

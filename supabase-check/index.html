@@ -659,14 +659,15 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       <form id="form-counseling" class="min-w-0 flex-1 overflow-y-auto p-5 space-y-5">
         <input id="cf-trainee-id" type="hidden" />
         <input id="cf-record-id" type="hidden" />
-        <div id="cf-training-type-group" class="hidden">
-          <label for="cf-training-type" class="block mb-1 text-xs font-medium text-[#5C534A]">確認在職訓練類型</label>
-          <select id="cf-training-type" class="rounded-xl border border-[#D8D1C5] bg-white px-3 py-2 text-sm">
-            <option value="">請選擇訓練類型</option>
-            <option value="強化訓練">強化訓練</option>
-            <option value="調職訓練">調職訓練</option>
-            <option value="補救訓練">補救訓練</option>
-          </select>
+        <div id="cf-training-type-group" class="hidden flex flex-wrap items-end gap-3">
+          <div>
+            <label for="cf-training-type" class="block mb-1 text-xs font-medium text-[#5C534A]">訓練類型</label>
+            <select id="cf-training-type" class="rounded-xl border border-[#D8D1C5] bg-white px-3 py-2 text-sm"></select>
+          </div>
+          <div id="cf-training-round-group" class="hidden">
+            <label for="cf-training-round" class="block mb-1 text-xs font-medium text-[#5C534A]">訓練次別</label>
+            <select id="cf-training-round" class="rounded-xl border border-[#D8D1C5] bg-white px-3 py-2 text-sm"></select>
+          </div>
         </div>
 
         <div class="rounded-xl border border-[#E5E0D6] bg-[#FAF8F3] p-4 space-y-3">
@@ -1369,6 +1370,6 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   <!-- Toast 容器 -->
   <div id="toast-container" class="fixed bottom-5 right-5 z-[70] flex flex-col gap-2 max-w-sm pointer-events-none"></div>
 
-  <script type="module" src="./app.js?v=roster-detail-1"></script>
+  <script type="module" src="./app.js?v=record-corrections-1"></script>
 </body>
 </html>
