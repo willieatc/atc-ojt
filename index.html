@@ -117,6 +117,13 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         margin: 12mm 14mm;
       }
       body * { visibility: hidden !important; }
+      body:has(#modal-counseling-view:not(.hidden) [data-report-format="7-12"]) {
+        background: #FFFFFF !important;
+        min-height: 0 !important;
+      }
+      body:has(#modal-counseling-view:not(.hidden) [data-report-format="7-12"]) > :not(#modal-counseling-view) {
+        display: none !important;
+      }
       #modal-counseling-view, #modal-counseling-view * { visibility: visible !important; }
       #modal-counseling-view {
         position: static !important;
@@ -591,8 +598,11 @@ https://github.com/nodeca/pako/blob/main/LICENSE
           <div>
             <label for="tf-status" class="block text-xs font-medium text-[#5C534A] mb-1">訓練狀態</label>
             <select id="tf-status" class="w-full px-3 py-2 text-xs rounded-xl border border-[#D8D1C5] bg-white">
-              <option value="訓練中">訓練中</option>
-              <option value="已結訓">結訓</option>
+              <option value="職前訓練">職前訓練</option>
+              <option value="強化訓練">強化訓練</option>
+              <option value="調職訓練">調職訓練</option>
+              <option value="補救訓練">補救訓練</option>
+              <option value="結訓">結訓</option>
               <option value="退訓">退訓</option>
             </select>
           </div>
@@ -642,7 +652,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 
         <div class="rounded-xl border border-[#E5E0D6] bg-[#FAF8F3] p-4 space-y-3">
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-            <div>
+            <div id="cf-exam-year-group">
               <label for="cf-exam-year" class="block text-xs font-medium text-[#5C534A] mb-1">特考年分</label>
               <input id="cf-exam-year" type="text" required class="w-full px-3 py-2 text-sm rounded-xl border border-[#D8D1C5] bg-white tabular-nums" />
             </div>
@@ -22855,11 +22865,19 @@ function buildDefaultBGradeRatings() {
   }));
   return r;
 }
-function isHistoryTraineeStatus(status) {
-  return status === "\u5DF2\u7D50\u8A13" || status === "\u7D50\u8A13" || status === "\u9000\u8A13";
-}
+var TRAINEE_STATUSES = ["\u8077\u524D\u8A13\u7DF4", "\u5F37\u5316\u8A13\u7DF4", "\u8ABF\u8077\u8A13\u7DF4", "\u88DC\u6551\u8A13\u7DF4", "\u7D50\u8A13", "\u9000\u8A13"];
+var IN_SERVICE_STATUSES = ["\u5F37\u5316\u8A13\u7DF4", "\u8ABF\u8077\u8A13\u7DF4", "\u88DC\u6551\u8A13\u7DF4"];
+var OJT_FORM_TITLE = "\u8868 7-12 \u98DB\u822A\u7BA1\u5236\u54E1\u5BE6\u52D9\u5728\u8077\u8A13\u7DF4\u8F14\u5C0E\u7D00\u9304\u8868";
 function traineeStatusLabel(status) {
+  if (status === "\u8A13\u7DF4\u4E2D" || !status) return "\u8077\u524D\u8A13\u7DF4";
   return status === "\u5DF2\u7D50\u8A13" ? "\u7D50\u8A13" : status;
+}
+function isHistoryTraineeStatus(status) {
+  return ["\u7D50\u8A13", "\u9000\u8A13"].includes(traineeStatusLabel(status));
+}
+function counselingFormVersion(trainee, record) {
+  if (record) return record.formVersion === "7-12" ? "7-12" : "pre-service";
+  return IN_SERVICE_STATUSES.includes(trainee.status) ? "7-12" : "pre-service";
 }
 function formatTraineeCohortAndExamYear(trainee) {
   const cohort = String(trainee.cohort ?? "").trim();
@@ -23257,9 +23275,7 @@ function renderTraineeCard(tr, archived = false) {
                     </h3>
                     ${isAdminLike() ? `
                       <select data-trainee-card-status aria-label="${escapeHTML(tr.name)}\u7684\u8A13\u7DF4\u72C0\u614B" ${archived ? 'title="\u8B8A\u66F4\u6B77\u53F2\u5B78\u54E1\u72C0\u614B\u9808\u9A57\u8B49\u5BC6\u78BC"' : ""} class="shrink-0 cursor-pointer rounded-full ${statusColors} px-2 py-1 text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#46664E]">
-                        <option value="\u8A13\u7DF4\u4E2D">\u8A13\u7DF4\u4E2D</option>
-                        <option value="\u5DF2\u7D50\u8A13" ${traineeStatusLabel(tr.status) === "\u7D50\u8A13" ? "selected" : ""}>\u7D50\u8A13</option>
-                        <option value="\u9000\u8A13" ${tr.status === "\u9000\u8A13" ? "selected" : ""}>\u9000\u8A13</option>
+                        ${TRAINEE_STATUSES.map((status) => `<option value="${status}" ${traineeStatusLabel(tr.status) === status ? "selected" : ""}>${status}</option>`).join("")}
                       </select>
                     ` : `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${statusColors}" ${archived ? 'title="\u6B77\u53F2\u8CC7\u6599\u9810\u8A2D\u9396\u5B9A"' : ""}>${archived ? '<span aria-hidden="true">\u{1F512} </span>' : ""}${escapeHTML(traineeStatusLabel(tr.status))}</span>`}
                   </div>
@@ -23565,6 +23581,12 @@ function counselingSummary(record) {
   return [summary, ...missing].filter(Boolean).join("\n");
 }
 function buildCounselingWordHTML(tr, rec) {
+  const form712 = counselingFormVersion(tr, rec) === "7-12";
+  const behaviorWidth = form712 ? 36 : 43;
+  const definitionWidth = form712 ? 25 : 24;
+  const gradeWidth = form712 ? 4.5 : 3;
+  const cellFont = form712 ? 10 : 11;
+  const cellLineHeight = form712 ? 1.2 : 1.35;
   const facilityName = escapeHTML(appState.settings?.appSubtitle || "\u81FA\u5317\u6A5F\u5834\u7BA1\u5236\u81FA");
   const examYear = escapeHTML(rec.examYear || tr.examYear || "114");
   const rocStart = toRocDateLabel(rec.dateStart);
@@ -23582,24 +23604,24 @@ function buildCounselingWordHTML(tr, rec) {
       competencyRows += `<tr>`;
       if (idx === 0) {
         competencyRows += `
-              <td rowspan="${rowSpan}" style="width:21%;border:1pt solid #000;padding:5pt 6pt;vertical-align:top;font-size:11pt;line-height:1.35;">
+              <td rowspan="${rowSpan}" style="width:21%;border:1pt solid #000;padding:${form712 ? 2 : 5}pt 6pt;vertical-align:top;font-size:${cellFont}pt;line-height:${cellLineHeight};">
                 <div style="white-space:nowrap;font-weight:bold;">${escapeHTML(comp.titleZh)}</div>
                 <div>${escapeHTML(comp.titleEn)}</div>
               </td>
-              <td rowspan="${rowSpan}" style="width:24%;border:1pt solid #000;padding:5pt 6pt;vertical-align:top;font-size:11pt;line-height:1.35;">
+              <td rowspan="${rowSpan}" style="width:${definitionWidth}%;border:1pt solid #000;padding:${form712 ? 2 : 5}pt 6pt;vertical-align:top;font-size:${cellFont}pt;line-height:${cellLineHeight};">
                 <div>${escapeHTML(comp.defZh)}</div>
                 <div style="margin-top:2pt;">${escapeHTML(comp.defEn)}</div>
               </td>`;
       }
       competencyRows += `
-            <td style="width:43%;border:1pt solid #000;padding:4pt 6pt;vertical-align:top;font-size:11pt;line-height:1.35;">
+            <td style="width:${behaviorWidth}%;border:1pt solid #000;padding:${form712 ? 2 : 4}pt 6pt;vertical-align:top;font-size:${cellFont}pt;line-height:${cellLineHeight};">
               <div>${escapeHTML(beh.zh)}</div>
               <div>${escapeHTML(beh.en)}</div>
             </td>
-            <td style="width:3%;border:1pt solid #000;text-align:center;vertical-align:middle;font-size:11pt;">${g === "A" ? "V" : ""}</td>
-            <td style="width:3%;border:1pt solid #000;text-align:center;vertical-align:middle;font-size:11pt;">${g === "B" ? "V" : ""}</td>
-            <td style="width:3%;border:1pt solid #000;text-align:center;vertical-align:middle;font-size:11pt;">${g === "C" ? "V" : ""}</td>
-            <td style="width:3%;border:1pt solid #000;text-align:center;vertical-align:middle;font-size:11pt;">${g === "D" ? "V" : ""}</td>
+            <td style="width:${gradeWidth}%;border:1pt solid #000;text-align:center;vertical-align:middle;font-size:11pt;">${g === "A" ? "V" : ""}</td>
+            <td style="width:${gradeWidth}%;border:1pt solid #000;text-align:center;vertical-align:middle;font-size:11pt;">${g === "B" ? "V" : ""}</td>
+            <td style="width:${gradeWidth}%;border:1pt solid #000;text-align:center;vertical-align:middle;font-size:11pt;">${g === "C" ? "V" : ""}</td>
+            <td style="width:${gradeWidth}%;border:1pt solid #000;text-align:center;vertical-align:middle;font-size:11pt;">${g === "D" ? "V" : ""}</td>
           </tr>`;
     });
   });
@@ -23607,11 +23629,16 @@ function buildCounselingWordHTML(tr, rec) {
   const courseHtml = escapeHTML(rec.courseContent || "").replace(/\n/g, "<br/>");
   const commentHtml = (comment) => comment ? `<div style="margin-top:4pt;color:#B42318;font-size:11pt;line-height:1.4;overflow-wrap:anywhere;">${escapeHTML(comment).replace(/\n/g, "<br/>")}</div>` : "";
   return `
-        <div style="font-family:'DFKai-SB','\u6A19\u6977\u9AD4','Times New Roman',serif;color:#000;width:100%;">
-          <div style="text-align:center;font-size:14pt;font-weight:bold;line-height:1.45;margin-bottom:8pt;">
-            <div>${examYear} \u5E74\u516C\u52D9\u4EBA\u54E1\u7279\u7A2E\u8003\u8A66\u6C11\u822A\u4EBA\u54E1\u8003\u8A66\u98DB\u822A\u7BA1\u5236\u79D1\u9304\u53D6\u4EBA\u54E1</div>
-            <div>\u5BE6\u52D9\u8A13\u7DF4\u8F14\u5C0E\u7D00\u9304\u8868</div>
-          </div>
+        <div ${form712 ? 'data-report-format="7-12"' : ""} style="font-family:'DFKai-SB','\u6A19\u6977\u9AD4','Times New Roman',serif;color:#000;width:100%;">
+          ${form712 ? `
+            <div style="font-size:13pt;line-height:1.4;margin-bottom:12pt;">
+              <div>${OJT_FORM_TITLE}</div>
+              <div>ATC On-the-Job Training Guidance and Evaluation Report</div>
+            </div>` : `
+            <div style="text-align:center;font-size:14pt;font-weight:bold;line-height:1.45;margin-bottom:8pt;">
+              <div>${examYear} \u5E74\u516C\u52D9\u4EBA\u54E1\u7279\u7A2E\u8003\u8A66\u6C11\u822A\u4EBA\u54E1\u8003\u8A66\u98DB\u822A\u7BA1\u5236\u79D1\u9304\u53D6\u4EBA\u54E1</div>
+              <div>\u5BE6\u52D9\u8A13\u7DF4\u8F14\u5C0E\u7D00\u9304\u8868</div>
+            </div>`}
 
           <table style="width:100%;border-collapse:collapse;margin-bottom:4pt;font-size:12pt;line-height:1.35;">
             <tr>
@@ -23659,15 +23686,15 @@ function buildCounselingWordHTML(tr, rec) {
             </tr>
             <tr style="font-size:12pt;font-weight:bold;text-align:center;">
               <th rowspan="2" style="width:21%;border:1pt solid #000;padding:4pt;">\u52DD\u4EFB\u80FD\u529B</th>
-              <th rowspan="2" style="width:24%;border:1pt solid #000;padding:4pt;">\u5B9A\u7FA9</th>
-              <th rowspan="2" style="width:43%;border:1pt solid #000;padding:4pt;">\u53EF\u89C0\u5BDF\u7684\u884C\u70BA</th>
-              <th colspan="4" style="width:12%;border:1pt solid #000;padding:3pt;">\u8003\u8A55</th>
+              <th rowspan="2" style="width:${definitionWidth}%;border:1pt solid #000;padding:4pt;">\u5B9A\u7FA9</th>
+              <th rowspan="2" style="width:${behaviorWidth}%;border:1pt solid #000;padding:4pt;">\u53EF\u89C0\u5BDF\u7684\u884C\u70BA</th>
+              <th colspan="4" style="width:${gradeWidth * 4}%;border:1pt solid #000;padding:3pt;">\u8003\u8A55</th>
             </tr>
             <tr style="font-size:12pt;font-weight:bold;text-align:center;">
-              <th style="width:3%;border:1pt solid #000;padding:2pt;">A</th>
-              <th style="width:3%;border:1pt solid #000;padding:2pt;">B</th>
-              <th style="width:3%;border:1pt solid #000;padding:2pt;">C</th>
-              <th style="width:3%;border:1pt solid #000;padding:2pt;">D</th>
+              <th style="width:${gradeWidth}%;border:1pt solid #000;padding:2pt;">A</th>
+              <th style="width:${gradeWidth}%;border:1pt solid #000;padding:2pt;">B</th>
+              <th style="width:${gradeWidth}%;border:1pt solid #000;padding:2pt;">C</th>
+              <th style="width:${gradeWidth}%;border:1pt solid #000;padding:2pt;">D</th>
             </tr>
             ${competencyRows}
             <tr>
@@ -23694,8 +23721,9 @@ function buildCounselingWordHTML(tr, rec) {
                 </table>
               </td>
             </tr>
+            ${form712 ? '</table><table style="width:100%;border-collapse:collapse;border:1pt solid #000;">' : ""}
             <tr>
-              <td colspan="7" style="border:1pt solid #000;padding:6pt;vertical-align:top;font-size:11pt;line-height:1.4;">
+              <td colspan="${form712 ? 1 : 7}" style="border:1pt solid #000;padding:6pt;vertical-align:top;font-size:11pt;line-height:1.4;">
                 <table style="width:100%;border-collapse:collapse;font-size:11pt;">
                   <tr>
                     <td style="width:62%;vertical-align:top;padding-bottom:22pt;">
@@ -23723,8 +23751,12 @@ function buildCounselingWordHTML(tr, rec) {
 
           <div style="margin-top:8pt;font-size:11pt;line-height:1.5;">
             <div>\u586B\u8868\u8AAA\u660E\uFF1A</div>
-            <div>1\u3001\u672C\u8868\u65BC\u8003\u8A66\u9304\u53D6\u4EBA\u54E1\u5BE6\u52D9\u8A13\u7DF4\u671F\u9593\uFF0C\u6BCF\u9031\u586B\u5BEB 1 \u5F35\u3002</div>
-            <div>2\u3001\u672C\u8868\u8ACB\u53D7\u8A13\u4EBA\u54E1\u4E4B\u6559\u5B98\u8A73\u5BE6\u8A18\u9304\uFF0C\u4E26\u6AA2\u9673\u53D7\u8A13\u4EBA\u54E1\u76F4\u5C6C\u4E3B\u7BA1\u53CA\u55AE\u4F4D\u4E3B\u7BA1\u6838\u95B1\u5F8C\uFF0C\u7531\u55AE\u4F4D\u4E3B\u7BA1/\u5354\u8A13\u5B98\u66AB\u4E88\u6536\u5B58\uFF0C\u4FDF\u53D7\u8A13\u4EBA\u54E1\u8A13\u7DF4\u671F\u6EFF\uFF0C\u4F5C\u70BA\u8003\u8A55\u5BE6\u52D9\u8A13\u7DF4\u6210\u7E3E\u4E4B\u91CD\u8981\u53C3\u8003\uFF0C\u4F75\u540C\u53D7\u8A13\u4EBA\u54E1\u5BE6\u52D9\u8A13\u7DF4\u8853\u79D1\u8003\u6838\u6210\u7E3E\u8868\u5F59\u9673\u3002</div>
+            ${form712 ? `
+              <div>\u4E00\u3001\u672C\u8868\u4E0D\u9069\u7528\u65BC\u8077\u524D\u8A13\u7DF4\u3002</div>
+              <div>\u4E8C\u3001\u672C\u8868\u65BC\u98DB\u822A\u7BA1\u5236\u54E1\u5BE6\u52D9\u5728\u8077\u8A13\u7DF4\uFF08OJT\uFF09\u671F\u9593\uFF0C\u6BCF\u9031\u586B\u5BEB 1 \u5F35\u3002</div>
+              <div>\u4E09\u3001\u672C\u8868\u8ACB\u53D7\u8A13\u4EBA\u54E1\u4E4B\u6559\u5B98\u8A73\u5BE6\u7D00\u9304\uFF0C\u4E26\u6AA2\u9673\u53D7\u8A13\u4EBA\u54E1\u76F4\u5C6C\u4E3B\u7BA1\u53CA\u55AE\u4F4D\u4E3B\u7BA1\u6838\u95B1\u5F8C\uFF0C\u7531\u822A\u7BA1\u4F5C\u696D\u55AE\u4F4D\u5F59\u6574\u53CA\u4FDD\u7BA1\u3002</div>` : `
+              <div>1\u3001\u672C\u8868\u65BC\u8003\u8A66\u9304\u53D6\u4EBA\u54E1\u5BE6\u52D9\u8A13\u7DF4\u671F\u9593\uFF0C\u6BCF\u9031\u586B\u5BEB 1 \u5F35\u3002</div>
+              <div>2\u3001\u672C\u8868\u8ACB\u53D7\u8A13\u4EBA\u54E1\u4E4B\u6559\u5B98\u8A73\u5BE6\u8A18\u9304\uFF0C\u4E26\u6AA2\u9673\u53D7\u8A13\u4EBA\u54E1\u76F4\u5C6C\u4E3B\u7BA1\u53CA\u55AE\u4F4D\u4E3B\u7BA1\u6838\u95B1\u5F8C\uFF0C\u7531\u55AE\u4F4D\u4E3B\u7BA1/\u5354\u8A13\u5B98\u66AB\u4E88\u6536\u5B58\uFF0C\u4FDF\u53D7\u8A13\u4EBA\u54E1\u8A13\u7DF4\u671F\u6EFF\uFF0C\u4F5C\u70BA\u8003\u8A55\u5BE6\u52D9\u8A13\u7DF4\u6210\u7E3E\u4E4B\u91CD\u8981\u53C3\u8003\uFF0C\u4F75\u540C\u53D7\u8A13\u4EBA\u54E1\u5BE6\u52D9\u8A13\u7DF4\u8853\u79D1\u8003\u6838\u6210\u7E3E\u8868\u5F59\u9673\u3002</div>`}
           </div>
         </div>`;
 }
@@ -24063,7 +24095,12 @@ function openCounselingFormModal(traineeId, recordId = "") {
   document.getElementById("cf-instructor-initials").readOnly = !isAdminLike();
   document.getElementById("cf-trainee-id").value = traineeId;
   document.getElementById("cf-record-id").value = recordId;
-  document.getElementById("cf-title").textContent = existing ? "\u7DE8\u8F2F\u8F14\u5C0E\u7D00\u9304\u8868" : "\u65B0\u589E\u8F14\u5C0E\u7D00\u9304\u8868";
+  const formVersion = counselingFormVersion(tr, existing);
+  const heading = existing ? "\u7DE8\u8F2F\u8F14\u5C0E\u7D00\u9304\u8868" : "\u65B0\u589E\u8F14\u5C0E\u7D00\u9304\u8868";
+  const form712 = formVersion === "7-12";
+  document.getElementById("cf-title").textContent = form712 ? `${heading}\uFF08\u8868 7-12\uFF09` : heading;
+  document.getElementById("cf-exam-year-group").classList.toggle("hidden", form712);
+  document.getElementById("cf-exam-year").required = !form712;
   document.getElementById("cf-trainee-name").textContent = `${tr.initials} ${tr.name}`;
   document.getElementById("cf-trainee-cohort").textContent = tr.cohort || "";
   if (existing) {
@@ -24103,6 +24140,7 @@ function openCounselingFormModal(traineeId, recordId = "") {
     ownerId: currentUser.id,
     traineeId,
     recordId,
+    formVersion,
     base: recordId ? JSON.stringify(snapshotCounselingForm()) : "",
     revision: null,
     loaded: false
@@ -24289,7 +24327,7 @@ function parseRosterCsvText(rawText, targetRole) {
       initials,
       name,
       examYear: examYear || "114",
-      status: status || "\u8A13\u7DF4\u4E2D",
+      status: traineeStatusLabel(status),
       cohort: cohort || `${examYear || "114"}\u5E74\u7279\u8003`,
       trainingStart,
       trainingEnd
@@ -24912,10 +24950,11 @@ function bindAllEvents() {
     if (!select || !isAdminLike()) return;
     const id = select.closest("[data-open-trainee]").dataset.openTrainee;
     const trainee = appState.trainees.find((t) => t.id === id);
-    if (!trainee || isHistoryTraineeStatus(trainee.status) || !isHistoryTraineeStatus(select.value)) return;
+    if (!trainee || isHistoryTraineeStatus(trainee.status) || !TRAINEE_STATUSES.includes(select.value)) return;
     const status = select.value;
-    select.value = trainee.status;
-    if (!confirmStatusChange(trainee.name, traineeStatusLabel(status))) return;
+    const previous = traineeStatusLabel(trainee.status);
+    select.value = previous;
+    if (status === previous || !confirmStatusChange(trainee.name, status)) return;
     trainee.status = status;
     if (!await saveState()) return;
     refreshAllViews();
@@ -24928,8 +24967,8 @@ function bindAllEvents() {
     const trainee = appState.trainees.find((t) => t.id === id);
     if (!trainee || !isHistoryTraineeStatus(trainee.status)) return;
     const status = select.value;
-    select.value = trainee.status === "\u7D50\u8A13" ? "\u5DF2\u7D50\u8A13" : trainee.status;
-    if (!["\u8A13\u7DF4\u4E2D", "\u5DF2\u7D50\u8A13", "\u9000\u8A13"].includes(status) || status === select.value) return;
+    select.value = traineeStatusLabel(trainee.status);
+    if (!TRAINEE_STATUSES.includes(status) || status === select.value) return;
     pendingHistoricalTraineeStatus = { id, status };
     document.getElementById("uh-prompt").textContent = `\u8ACB\u8F38\u5165\u76EE\u524D\u767B\u5165\u7684\u7BA1\u7406\u8005\u6216\u53F0\u9577\u5BC6\u78BC\uFF0C\u5C07\u300C${trainee.name}\u300D\u7684\u72C0\u614B\u6539\u70BA\u300C${traineeStatusLabel(status)}\u300D\u3002`;
     const password = document.getElementById("uh-password");
@@ -24942,7 +24981,7 @@ function bindAllEvents() {
     document.getElementById("tf-title").textContent = "\u65B0\u589E\u53D7\u8A13\u5B78\u54E1";
     document.getElementById("form-trainee").reset();
     document.getElementById("tf-id").value = "";
-    document.getElementById("tf-status").value = "\u8A13\u7DF4\u4E2D";
+    document.getElementById("tf-status").value = "\u8077\u524D\u8A13\u7DF4";
     openModal("modal-trainee-form");
   });
   document.getElementById("btn-edit-trainee-profile").addEventListener("click", () => {
@@ -24957,7 +24996,7 @@ function bindAllEvents() {
     document.getElementById("tf-training-end").value = tr.trainingEnd || "";
     document.getElementById("tf-exam-year").value = tr.examYear;
     document.getElementById("tf-cohort").value = tr.cohort;
-    document.getElementById("tf-status").value = tr.status === "\u7D50\u8A13" ? "\u5DF2\u7D50\u8A13" : tr.status || "\u8A13\u7DF4\u4E2D";
+    document.getElementById("tf-status").value = traineeStatusLabel(tr.status);
     document.getElementById("tf-note").value = tr.note || "";
     openModal("modal-trainee-form");
   });
@@ -24969,7 +25008,8 @@ function bindAllEvents() {
     const name = document.getElementById("tf-name").value.trim();
     const examYear = document.getElementById("tf-exam-year").value.trim();
     const cohort = document.getElementById("tf-cohort").value.trim();
-    const status = document.getElementById("tf-status").value || "\u8A13\u7DF4\u4E2D";
+    const status = document.getElementById("tf-status").value;
+    if (!TRAINEE_STATUSES.includes(status)) return;
     const note = document.getElementById("tf-note").value.trim();
     const trainingStart = document.getElementById("tf-training-start").value;
     const trainingEnd = document.getElementById("tf-training-end").value;
@@ -24980,7 +25020,7 @@ function bindAllEvents() {
     if (id) {
       const tr = appState.trainees.find((t) => t.id === id);
       if (tr) {
-        if (status !== (tr.status === "\u7D50\u8A13" ? "\u5DF2\u7D50\u8A13" : tr.status) && !confirmStatusChange(tr.name, traineeStatusLabel(status))) return;
+        if (status !== traineeStatusLabel(tr.status) && !confirmStatusChange(tr.name, traineeStatusLabel(status))) return;
         Object.assign(tr, { initials, name, examYear, cohort, status, note, trainingStart, trainingEnd });
       }
     } else {
@@ -25139,6 +25179,7 @@ function bindAllEvents() {
     const periodHours = Math.max(0, Math.round((hours - calc.prevHours) * 10) / 10);
     const payload = {
       id: recordId || crypto.randomUUID(),
+      formVersion: draft.formVersion,
       examYear: document.getElementById("cf-exam-year").value.trim(),
       week: Number(document.getElementById("cf-week").value) || 1,
       dateStart,
@@ -25530,7 +25571,7 @@ function bindAllEvents() {
   });
   document.getElementById("btn-dl-trainee-tpl").addEventListener("click", () => {
     if (!isAdministrator()) return;
-    const csv = "\uFEFF\u4EE3\u5B57,\u59D3\u540D,\u7279\u8003\u5E74\u4EFD,\u8A13\u7DF4\u72C0\u614B,\u671F\u5225,\u8A13\u7DF4\u8D77\u59CB\u65E5\u671F,\u8A13\u7DF4\u7D50\u675F\u65E5\u671F\nAB,\u793A\u7BC4\u5B78\u54E1,114,\u8A13\u7DF4\u4E2D,83A\u671F,2026-12-01,2026-12-31\n";
+    const csv = "\uFEFF\u4EE3\u5B57,\u59D3\u540D,\u7279\u8003\u5E74\u4EFD,\u8A13\u7DF4\u72C0\u614B,\u671F\u5225,\u8A13\u7DF4\u8D77\u59CB\u65E5\u671F,\u8A13\u7DF4\u7D50\u675F\u65E5\u671F\nAB,\u793A\u7BC4\u5B78\u54E1,114,\u8077\u524D\u8A13\u7DF4,83A\u671F,2026-12-01,2026-12-31\n";
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -25669,6 +25710,11 @@ function bindAllEvents() {
         return;
       }
       const rows = parseRosterCsvText(text, role);
+      const invalidStatus = role === "\u5B78\u54E1" && rows.find((row) => !TRAINEE_STATUSES.includes(row.status));
+      if (invalidStatus) {
+        rosterPreview.textContent = `${invalidStatus.initials} \u7684\u8A13\u7DF4\u72C0\u614B\u7121\u6CD5\u8FA8\u8B58\u3002\u8ACB\u4F7F\u7528${TRAINEE_STATUSES.join("\u3001")}\u3002`;
+        return;
+      }
       if (role === "\u5B78\u54E1" && rows.some((row) => !validTrainingPeriod(row.trainingStart, row.trainingEnd))) {
         rosterPreview.textContent = "\u8A13\u7DF4\u671F\u7A0B\u9808\u6210\u5C0D\u63D0\u4F9B\uFF0C\u8ACB\u4F7F\u7528 YYYY-MM-DD\uFF0C\u4E26\u78BA\u8A8D\u8D77\u65E5\u4E0D\u665A\u65BC\u8FC4\u65E5\u3002";
         return;

@@ -117,6 +117,13 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         margin: 12mm 14mm;
       }
       body * { visibility: hidden !important; }
+      body:has(#modal-counseling-view:not(.hidden) [data-report-format="7-12"]) {
+        background: #FFFFFF !important;
+        min-height: 0 !important;
+      }
+      body:has(#modal-counseling-view:not(.hidden) [data-report-format="7-12"]) > :not(#modal-counseling-view) {
+        display: none !important;
+      }
       #modal-counseling-view, #modal-counseling-view * { visibility: visible !important; }
       #modal-counseling-view {
         position: static !important;
@@ -591,8 +598,11 @@ https://github.com/nodeca/pako/blob/main/LICENSE
           <div>
             <label for="tf-status" class="block text-xs font-medium text-[#5C534A] mb-1">訓練狀態</label>
             <select id="tf-status" class="w-full px-3 py-2 text-xs rounded-xl border border-[#D8D1C5] bg-white">
-              <option value="訓練中">訓練中</option>
-              <option value="已結訓">結訓</option>
+              <option value="職前訓練">職前訓練</option>
+              <option value="強化訓練">強化訓練</option>
+              <option value="調職訓練">調職訓練</option>
+              <option value="補救訓練">補救訓練</option>
+              <option value="結訓">結訓</option>
               <option value="退訓">退訓</option>
             </select>
           </div>
@@ -642,7 +652,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 
         <div class="rounded-xl border border-[#E5E0D6] bg-[#FAF8F3] p-4 space-y-3">
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-            <div>
+            <div id="cf-exam-year-group">
               <label for="cf-exam-year" class="block text-xs font-medium text-[#5C534A] mb-1">特考年分</label>
               <input id="cf-exam-year" type="text" required class="w-full px-3 py-2 text-sm rounded-xl border border-[#D8D1C5] bg-white tabular-nums" />
             </div>
@@ -1340,6 +1350,6 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   <!-- Toast 容器 -->
   <div id="toast-container" class="fixed bottom-5 right-5 z-[70] flex flex-col gap-2 max-w-sm pointer-events-none"></div>
 
-  <script type="module" src="./app.js?v=initial-passwords-1"></script>
+  <script type="module" src="./app.js?v=training-form-712"></script>
 </body>
 </html>

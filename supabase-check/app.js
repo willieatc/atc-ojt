@@ -117,12 +117,22 @@ const backend = createOjtBackend(createClient, projectConfig);
       return r;
     }
 
-    function isHistoryTraineeStatus(status) {
-      return status === '已結訓' || status === '結訓' || status === '退訓';
-    }
+    const TRAINEE_STATUSES = ['職前訓練', '強化訓練', '調職訓練', '補救訓練', '結訓', '退訓'];
+    const IN_SERVICE_STATUSES = ['強化訓練', '調職訓練', '補救訓練'];
+    const OJT_FORM_TITLE = '表 7-12 飛航管制員實務在職訓練輔導紀錄表';
 
     function traineeStatusLabel(status) {
+      if (status === '訓練中' || !status) return '職前訓練';
       return status === '已結訓' ? '結訓' : status;
+    }
+
+    function isHistoryTraineeStatus(status) {
+      return ['結訓', '退訓'].includes(traineeStatusLabel(status));
+    }
+
+    function counselingFormVersion(trainee, record) {
+      if (record) return record.formVersion === '7-12' ? '7-12' : 'pre-service';
+      return IN_SERVICE_STATUSES.includes(trainee.status) ? '7-12' : 'pre-service';
     }
 
     function formatTraineeCohortAndExamYear(trainee) {
@@ -590,9 +600,7 @@ const backend = createOjtBackend(createClient, projectConfig);
                     </h3>
                     ${isAdminLike() ? `
                       <select data-trainee-card-status aria-label="${escapeHTML(tr.name)}的訓練狀態" ${archived ? 'title="變更歷史學員狀態須驗證密碼"' : ''} class="shrink-0 cursor-pointer rounded-full ${statusColors} px-2 py-1 text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#46664E]">
-                        <option value="訓練中">訓練中</option>
-                        <option value="已結訓" ${traineeStatusLabel(tr.status) === '結訓' ? 'selected' : ''}>結訓</option>
-                        <option value="退訓" ${tr.status === '退訓' ? 'selected' : ''}>退訓</option>
+                        ${TRAINEE_STATUSES.map(status => `<option value="${status}" ${traineeStatusLabel(tr.status) === status ? 'selected' : ''}>${status}</option>`).join('')}
                       </select>
                     ` : `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${statusColors}" ${archived ? 'title="歷史資料預設鎖定"' : ''}>${archived ? '<span aria-hidden="true">🔒 </span>' : ''}${escapeHTML(traineeStatusLabel(tr.status))}</span>`}
                   </div>
@@ -947,6 +955,12 @@ const backend = createOjtBackend(createClient, projectConfig);
     }
 
     function buildCounselingWordHTML(tr, rec) {
+      const form712 = counselingFormVersion(tr, rec) === '7-12';
+      const behaviorWidth = form712 ? 36 : 43;
+      const definitionWidth = form712 ? 25 : 24;
+      const gradeWidth = form712 ? 4.5 : 3;
+      const cellFont = form712 ? 10 : 11;
+      const cellLineHeight = form712 ? 1.2 : 1.35;
       const facilityName = escapeHTML(appState.settings?.appSubtitle || '臺北機場管制臺');
       const examYear = escapeHTML(rec.examYear || tr.examYear || '114');
       const rocStart = toRocDateLabel(rec.dateStart);
@@ -965,24 +979,24 @@ const backend = createOjtBackend(createClient, projectConfig);
           competencyRows += `<tr>`;
           if (idx === 0) {
             competencyRows += `
-              <td rowspan="${rowSpan}" style="width:21%;border:1pt solid #000;padding:5pt 6pt;vertical-align:top;font-size:11pt;line-height:1.35;">
+              <td rowspan="${rowSpan}" style="width:21%;border:1pt solid #000;padding:${form712 ? 2 : 5}pt 6pt;vertical-align:top;font-size:${cellFont}pt;line-height:${cellLineHeight};">
                 <div style="white-space:nowrap;font-weight:bold;">${escapeHTML(comp.titleZh)}</div>
                 <div>${escapeHTML(comp.titleEn)}</div>
               </td>
-              <td rowspan="${rowSpan}" style="width:24%;border:1pt solid #000;padding:5pt 6pt;vertical-align:top;font-size:11pt;line-height:1.35;">
+              <td rowspan="${rowSpan}" style="width:${definitionWidth}%;border:1pt solid #000;padding:${form712 ? 2 : 5}pt 6pt;vertical-align:top;font-size:${cellFont}pt;line-height:${cellLineHeight};">
                 <div>${escapeHTML(comp.defZh)}</div>
                 <div style="margin-top:2pt;">${escapeHTML(comp.defEn)}</div>
               </td>`;
           }
           competencyRows += `
-            <td style="width:43%;border:1pt solid #000;padding:4pt 6pt;vertical-align:top;font-size:11pt;line-height:1.35;">
+            <td style="width:${behaviorWidth}%;border:1pt solid #000;padding:${form712 ? 2 : 4}pt 6pt;vertical-align:top;font-size:${cellFont}pt;line-height:${cellLineHeight};">
               <div>${escapeHTML(beh.zh)}</div>
               <div>${escapeHTML(beh.en)}</div>
             </td>
-            <td style="width:3%;border:1pt solid #000;text-align:center;vertical-align:middle;font-size:11pt;">${g === 'A' ? 'V' : ''}</td>
-            <td style="width:3%;border:1pt solid #000;text-align:center;vertical-align:middle;font-size:11pt;">${g === 'B' ? 'V' : ''}</td>
-            <td style="width:3%;border:1pt solid #000;text-align:center;vertical-align:middle;font-size:11pt;">${g === 'C' ? 'V' : ''}</td>
-            <td style="width:3%;border:1pt solid #000;text-align:center;vertical-align:middle;font-size:11pt;">${g === 'D' ? 'V' : ''}</td>
+            <td style="width:${gradeWidth}%;border:1pt solid #000;text-align:center;vertical-align:middle;font-size:11pt;">${g === 'A' ? 'V' : ''}</td>
+            <td style="width:${gradeWidth}%;border:1pt solid #000;text-align:center;vertical-align:middle;font-size:11pt;">${g === 'B' ? 'V' : ''}</td>
+            <td style="width:${gradeWidth}%;border:1pt solid #000;text-align:center;vertical-align:middle;font-size:11pt;">${g === 'C' ? 'V' : ''}</td>
+            <td style="width:${gradeWidth}%;border:1pt solid #000;text-align:center;vertical-align:middle;font-size:11pt;">${g === 'D' ? 'V' : ''}</td>
           </tr>`;
         });
       });
@@ -994,11 +1008,16 @@ const backend = createOjtBackend(createClient, projectConfig);
         : '';
 
       return `
-        <div style="font-family:'DFKai-SB','標楷體','Times New Roman',serif;color:#000;width:100%;">
-          <div style="text-align:center;font-size:14pt;font-weight:bold;line-height:1.45;margin-bottom:8pt;">
-            <div>${examYear} 年公務人員特種考試民航人員考試飛航管制科錄取人員</div>
-            <div>實務訓練輔導紀錄表</div>
-          </div>
+        <div ${form712 ? 'data-report-format="7-12"' : ''} style="font-family:'DFKai-SB','標楷體','Times New Roman',serif;color:#000;width:100%;">
+          ${form712 ? `
+            <div style="font-size:13pt;line-height:1.4;margin-bottom:12pt;">
+              <div>${OJT_FORM_TITLE}</div>
+              <div>ATC On-the-Job Training Guidance and Evaluation Report</div>
+            </div>` : `
+            <div style="text-align:center;font-size:14pt;font-weight:bold;line-height:1.45;margin-bottom:8pt;">
+              <div>${examYear} 年公務人員特種考試民航人員考試飛航管制科錄取人員</div>
+              <div>實務訓練輔導紀錄表</div>
+            </div>`}
 
           <table style="width:100%;border-collapse:collapse;margin-bottom:4pt;font-size:12pt;line-height:1.35;">
             <tr>
@@ -1046,15 +1065,15 @@ const backend = createOjtBackend(createClient, projectConfig);
             </tr>
             <tr style="font-size:12pt;font-weight:bold;text-align:center;">
               <th rowspan="2" style="width:21%;border:1pt solid #000;padding:4pt;">勝任能力</th>
-              <th rowspan="2" style="width:24%;border:1pt solid #000;padding:4pt;">定義</th>
-              <th rowspan="2" style="width:43%;border:1pt solid #000;padding:4pt;">可觀察的行為</th>
-              <th colspan="4" style="width:12%;border:1pt solid #000;padding:3pt;">考評</th>
+              <th rowspan="2" style="width:${definitionWidth}%;border:1pt solid #000;padding:4pt;">定義</th>
+              <th rowspan="2" style="width:${behaviorWidth}%;border:1pt solid #000;padding:4pt;">可觀察的行為</th>
+              <th colspan="4" style="width:${gradeWidth * 4}%;border:1pt solid #000;padding:3pt;">考評</th>
             </tr>
             <tr style="font-size:12pt;font-weight:bold;text-align:center;">
-              <th style="width:3%;border:1pt solid #000;padding:2pt;">A</th>
-              <th style="width:3%;border:1pt solid #000;padding:2pt;">B</th>
-              <th style="width:3%;border:1pt solid #000;padding:2pt;">C</th>
-              <th style="width:3%;border:1pt solid #000;padding:2pt;">D</th>
+              <th style="width:${gradeWidth}%;border:1pt solid #000;padding:2pt;">A</th>
+              <th style="width:${gradeWidth}%;border:1pt solid #000;padding:2pt;">B</th>
+              <th style="width:${gradeWidth}%;border:1pt solid #000;padding:2pt;">C</th>
+              <th style="width:${gradeWidth}%;border:1pt solid #000;padding:2pt;">D</th>
             </tr>
             ${competencyRows}
             <tr>
@@ -1081,8 +1100,9 @@ const backend = createOjtBackend(createClient, projectConfig);
                 </table>
               </td>
             </tr>
+            ${form712 ? '</table><table style="width:100%;border-collapse:collapse;border:1pt solid #000;">' : ''}
             <tr>
-              <td colspan="7" style="border:1pt solid #000;padding:6pt;vertical-align:top;font-size:11pt;line-height:1.4;">
+              <td colspan="${form712 ? 1 : 7}" style="border:1pt solid #000;padding:6pt;vertical-align:top;font-size:11pt;line-height:1.4;">
                 <table style="width:100%;border-collapse:collapse;font-size:11pt;">
                   <tr>
                     <td style="width:62%;vertical-align:top;padding-bottom:22pt;">
@@ -1110,8 +1130,12 @@ const backend = createOjtBackend(createClient, projectConfig);
 
           <div style="margin-top:8pt;font-size:11pt;line-height:1.5;">
             <div>填表說明：</div>
-            <div>1、本表於考試錄取人員實務訓練期間，每週填寫 1 張。</div>
-            <div>2、本表請受訓人員之教官詳實記錄，並檢陳受訓人員直屬主管及單位主管核閱後，由單位主管/協訓官暫予收存，俟受訓人員訓練期滿，作為考評實務訓練成績之重要參考，併同受訓人員實務訓練術科考核成績表彙陳。</div>
+            ${form712 ? `
+              <div>一、本表不適用於職前訓練。</div>
+              <div>二、本表於飛航管制員實務在職訓練（OJT）期間，每週填寫 1 張。</div>
+              <div>三、本表請受訓人員之教官詳實紀錄，並檢陳受訓人員直屬主管及單位主管核閱後，由航管作業單位彙整及保管。</div>` : `
+              <div>1、本表於考試錄取人員實務訓練期間，每週填寫 1 張。</div>
+              <div>2、本表請受訓人員之教官詳實記錄，並檢陳受訓人員直屬主管及單位主管核閱後，由單位主管/協訓官暫予收存，俟受訓人員訓練期滿，作為考評實務訓練成績之重要參考，併同受訓人員實務訓練術科考核成績表彙陳。</div>`}
           </div>
         </div>`;
     }
@@ -1475,7 +1499,12 @@ const backend = createOjtBackend(createClient, projectConfig);
       document.getElementById('cf-instructor-initials').readOnly = !isAdminLike();
       document.getElementById('cf-trainee-id').value = traineeId;
       document.getElementById('cf-record-id').value = recordId;
-      document.getElementById('cf-title').textContent = existing ? '編輯輔導紀錄表' : '新增輔導紀錄表';
+      const formVersion = counselingFormVersion(tr, existing);
+      const heading = existing ? '編輯輔導紀錄表' : '新增輔導紀錄表';
+      const form712 = formVersion === '7-12';
+      document.getElementById('cf-title').textContent = form712 ? `${heading}（表 7-12）` : heading;
+      document.getElementById('cf-exam-year-group').classList.toggle('hidden', form712);
+      document.getElementById('cf-exam-year').required = !form712;
       document.getElementById('cf-trainee-name').textContent = `${tr.initials} ${tr.name}`;
       document.getElementById('cf-trainee-cohort').textContent = tr.cohort || '';
 
@@ -1513,7 +1542,7 @@ const backend = createOjtBackend(createClient, projectConfig);
       updateCounselingHeaderInstructor();
       openModal('modal-counseling-form');
       counselingDraft = {
-        ownerId: currentUser.id, traineeId, recordId,
+        ownerId: currentUser.id, traineeId, recordId, formVersion,
         base: recordId ? JSON.stringify(snapshotCounselingForm()) : '',
         revision: null, loaded: false
       };
@@ -1719,7 +1748,7 @@ const backend = createOjtBackend(createClient, projectConfig);
         if (legacy) data.shift();
         if (targetRole === '指導教官') return [{ initials, name, cohort: data[0] || '105年特考' }];
         const [examYear = '', status = '', cohort = '', trainingStart = '', trainingEnd = ''] = data;
-        return [{ initials, name, examYear: examYear || '114', status: status || '訓練中',
+        return [{ initials, name, examYear: examYear || '114', status: traineeStatusLabel(status),
           cohort: cohort || `${examYear || '114'}年特考`, trainingStart, trainingEnd }];
       });
     }
@@ -2382,10 +2411,11 @@ const backend = createOjtBackend(createClient, projectConfig);
         if (!select || !isAdminLike()) return;
         const id = select.closest('[data-open-trainee]').dataset.openTrainee;
         const trainee = appState.trainees.find(t => t.id === id);
-        if (!trainee || isHistoryTraineeStatus(trainee.status) || !isHistoryTraineeStatus(select.value)) return;
+        if (!trainee || isHistoryTraineeStatus(trainee.status) || !TRAINEE_STATUSES.includes(select.value)) return;
         const status = select.value;
-        select.value = trainee.status;
-        if (!confirmStatusChange(trainee.name, traineeStatusLabel(status))) return;
+        const previous = traineeStatusLabel(trainee.status);
+        select.value = previous;
+        if (status === previous || !confirmStatusChange(trainee.name, status)) return;
         trainee.status = status;
         if (!await saveState()) return;
         refreshAllViews();
@@ -2398,8 +2428,8 @@ const backend = createOjtBackend(createClient, projectConfig);
         const trainee = appState.trainees.find(t => t.id === id);
         if (!trainee || !isHistoryTraineeStatus(trainee.status)) return;
         const status = select.value;
-        select.value = trainee.status === '結訓' ? '已結訓' : trainee.status;
-        if (!['訓練中', '已結訓', '退訓'].includes(status) || status === select.value) return;
+        select.value = traineeStatusLabel(trainee.status);
+        if (!TRAINEE_STATUSES.includes(status) || status === select.value) return;
 
         pendingHistoricalTraineeStatus = { id, status };
         document.getElementById('uh-prompt').textContent =
@@ -2414,7 +2444,7 @@ const backend = createOjtBackend(createClient, projectConfig);
         document.getElementById('tf-title').textContent = '新增受訓學員';
         document.getElementById('form-trainee').reset();
         document.getElementById('tf-id').value = '';
-        document.getElementById('tf-status').value = '訓練中';
+        document.getElementById('tf-status').value = '職前訓練';
         openModal('modal-trainee-form');
       });
 
@@ -2430,7 +2460,7 @@ const backend = createOjtBackend(createClient, projectConfig);
         document.getElementById('tf-training-end').value = tr.trainingEnd || '';
         document.getElementById('tf-exam-year').value = tr.examYear;
         document.getElementById('tf-cohort').value = tr.cohort;
-        document.getElementById('tf-status').value = tr.status === '結訓' ? '已結訓' : tr.status || '訓練中';
+        document.getElementById('tf-status').value = traineeStatusLabel(tr.status);
         document.getElementById('tf-note').value = tr.note || '';
         openModal('modal-trainee-form');
       });
@@ -2443,7 +2473,8 @@ const backend = createOjtBackend(createClient, projectConfig);
         const name = document.getElementById('tf-name').value.trim();
         const examYear = document.getElementById('tf-exam-year').value.trim();
         const cohort = document.getElementById('tf-cohort').value.trim();
-        const status = document.getElementById('tf-status').value || '訓練中';
+        const status = document.getElementById('tf-status').value;
+        if (!TRAINEE_STATUSES.includes(status)) return;
         const note = document.getElementById('tf-note').value.trim();
         const trainingStart = document.getElementById('tf-training-start').value;
         const trainingEnd = document.getElementById('tf-training-end').value;
@@ -2455,7 +2486,7 @@ const backend = createOjtBackend(createClient, projectConfig);
         if (id) {
           const tr = appState.trainees.find(t => t.id === id);
           if (tr) {
-            if (status !== (tr.status === '結訓' ? '已結訓' : tr.status) &&
+            if (status !== traineeStatusLabel(tr.status) &&
                 !confirmStatusChange(tr.name, traineeStatusLabel(status))) return;
             Object.assign(tr, { initials, name, examYear, cohort, status, note, trainingStart, trainingEnd });
           }
@@ -2622,6 +2653,7 @@ const backend = createOjtBackend(createClient, projectConfig);
 
         const payload = {
           id: recordId || crypto.randomUUID(),
+          formVersion: draft.formVersion,
           examYear: document.getElementById('cf-exam-year').value.trim(),
           week: Number(document.getElementById('cf-week').value) || 1,
           dateStart,
@@ -3053,7 +3085,7 @@ const backend = createOjtBackend(createClient, projectConfig);
 
       document.getElementById('btn-dl-trainee-tpl').addEventListener('click', () => {
         if (!isAdministrator()) return;
-        const csv = '\ufeff代字,姓名,特考年份,訓練狀態,期別,訓練起始日期,訓練結束日期\nAB,示範學員,114,訓練中,83A期,2026-12-01,2026-12-31\n';
+        const csv = '\ufeff代字,姓名,特考年份,訓練狀態,期別,訓練起始日期,訓練結束日期\nAB,示範學員,114,職前訓練,83A期,2026-12-01,2026-12-31\n';
         const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
@@ -3195,6 +3227,11 @@ const backend = createOjtBackend(createClient, projectConfig);
           }
 
           const rows = parseRosterCsvText(text, role);
+          const invalidStatus = role === '學員' && rows.find(row => !TRAINEE_STATUSES.includes(row.status));
+          if (invalidStatus) {
+            rosterPreview.textContent = `${invalidStatus.initials} 的訓練狀態無法辨識。請使用${TRAINEE_STATUSES.join('、')}。`;
+            return;
+          }
           if (role === '學員' && rows.some(row => !validTrainingPeriod(row.trainingStart, row.trainingEnd))) {
             rosterPreview.textContent = '訓練期程須成對提供，請使用 YYYY-MM-DD，並確認起日不晚於迄日。';
             return;
