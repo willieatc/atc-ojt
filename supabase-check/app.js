@@ -302,6 +302,7 @@ const backend = createOjtBackend(createClient, projectConfig);
       showShiftLayer: true,
       calendarTraineeFilter: 'ALL',
       selectedTraineeId: '',
+      detailTrainingKey: '',
       selectedInstructorId: '',
       historyUnlocked: false
     };
@@ -495,6 +496,7 @@ const backend = createOjtBackend(createClient, projectConfig);
         copy.classList.add('hidden');
       }
       if (id === 'modal-trainee-detail') {
+        uiState.detailTrainingKey = '';
         if (uiState.historyUnlocked && currentUser) {
           backend.securedAction('lock-archive', { traineeId: uiState.selectedTraineeId }).catch(() => {});
         }
@@ -766,24 +768,49 @@ const backend = createOjtBackend(createClient, projectConfig);
       if (!isAdminLike()) {
         return `<span class="shrink-0 px-2 py-0.5 rounded-full text-[10px] font-semibold ${colors}">${status}</span>`;
       }
-      return `<select data-instructor-card-status aria-label="${escapeHTML(inst.name)}的在職狀態" class="shrink-0 cursor-pointer rounded-full px-2 py-1 text-xs font-semibold ${colors} focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#46664E]">
+      return `<select data-instructor-card-status aria-label="${escapeHTML(inst.name)}的在職狀態" class="max-w-full min-w-0 cursor-pointer rounded-full px-2 py-1 text-xs font-semibold ${colors} focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#46664E]">
         <option value="在職" ${status === '在職' ? 'selected' : ''}>在職</option>
         <option value="調職" ${status === '調職' ? 'selected' : ''}>調職</option>
       </select>`;
     }
 
-    function renderInstructorsGrid() {
-      const activeInst = canViewAllRosters() ? appState.instructors.filter(i => (i.status || '在職') !== '調職') : [];
-      document.getElementById('instructors-count-badge').textContent = `${activeInst.length} 位`;
-      document.getElementById('count-nav-instructors').textContent = String(activeInst.length);
+    function normalizeInstructorSearch(value) {
+      return String(value ?? '').normalize('NFKC').replace(/\s+/g, '').toUpperCase();
+    }
 
-      const grid = document.getElementById('instructors-grid');
-      if (!activeInst.length) {
-        grid.innerHTML = `<div class="col-span-full text-center py-10 text-xs text-[#7B7166]">目前無在職指導教官資料</div>`;
-        return;
-      }
+    function instructorCohortOrder(value) {
+      return normalizeInstructorSearch(value).replace(/^第/, '').replace(/(?:年?特考|期)$/, '');
+    }
 
-      grid.innerHTML = activeInst.map(inst => renderInstructorCard(inst)).join('');
+    function compareInstructorCohorts(left, right) {
+      const a = instructorCohortOrder(left.cohort);
+      const b = instructorCohortOrder(right.cohort);
+      const cohortOrder = Number(!a) - Number(!b)
+        || Number(!/^\d/.test(a)) - Number(!/^\d/.test(b))
+        || naturalTextCollator.compare(a, b);
+      return cohortOrder || naturalTextCollator.compare(left.initials, right.initials);
+    }
+
+    function renderInstructorRoster(archived) {
+      const navKey = archived ? 'instructor-history' : 'instructors';
+      const options = canViewAllRosters() ? appState.instructors.filter(person =>
+        (person.status === '調職') === archived) : [];
+      const query = normalizeInstructorSearch(document.getElementById(`search-${navKey}`).value);
+      const cohortQuery = instructorCohortOrder(query);
+      const filtered = options.filter(person => !query
+        || normalizeInstructorSearch(person.initials).includes(query)
+        || normalizeInstructorSearch(formatInstructorCohort(person.cohort)).includes(query)
+        || (cohortQuery && instructorCohortOrder(person.cohort).includes(cohortQuery)))
+        .sort(compareInstructorCohorts);
+
+      document.getElementById(`${navKey}-count-badge`).textContent = `${filtered.length} 位`;
+      document.getElementById(`count-nav-${navKey}`).textContent = String(options.length);
+
+      const grid = document.getElementById(`${navKey}-grid`);
+      const empty = query ? '沒有符合搜尋條件的教官' :
+        archived ? '目前無調職歸檔教官資料' : '目前無在職指導教官資料';
+      grid.innerHTML = filtered.length ? filtered.map(person => renderInstructorCard(person, archived)).join('') :
+        `<div class="col-span-full text-center py-10 text-xs text-[#7B7166]">${empty}</div>`;
     }
 
     function formatInstructorCohort(cohort) {
@@ -805,11 +832,11 @@ const backend = createOjtBackend(createClient, projectConfig);
       }).join('');
 
       return `
-        <div data-open-instructor="${escapeHTML(inst.id)}" class="relative cursor-pointer rounded-2xl border border-[#E5E0D6] bg-white hover:border-[#46664E] shadow-2xs p-2 sm:p-4 flex flex-col justify-between gap-3.5 transition-all">
-          <div class="space-y-2.5">
+        <div data-open-instructor="${escapeHTML(inst.id)}" class="relative cursor-pointer rounded-2xl border border-[#E5E0D6] bg-white hover:border-[#46664E] shadow-2xs p-2 sm:p-3 flex flex-col justify-between gap-2.5 transition-all">
+          <div class="space-y-2">
             <div class="flex items-start justify-between gap-2">
               <div class="flex w-full sm:w-auto flex-wrap sm:flex-nowrap items-center gap-2 sm:gap-3 min-w-0">
-                <span class="w-10 h-10 shrink-0 rounded-xl ${archived ? 'bg-[#38533F]' : 'bg-[#46664E]'} text-[#FDFCF9] font-mono font-semibold text-sm flex items-center justify-center">${escapeHTML(inst.initials)}</span>
+                <span class="w-9 h-9 shrink-0 rounded-xl ${archived ? 'bg-[#38533F]' : 'bg-[#46664E]'} text-[#FDFCF9] font-mono font-semibold text-sm flex items-center justify-center">${escapeHTML(inst.initials)}</span>
                 <div class="w-full sm:w-auto min-w-0">
                   <div class="flex flex-wrap items-center gap-1 sm:gap-2">
                     <h3 class="min-w-0 text-sm font-semibold text-[#2D2620]">
@@ -825,26 +852,12 @@ const backend = createOjtBackend(createClient, projectConfig);
             <div class="flex flex-wrap gap-1.5 min-h-[1.5rem]">
               ${badges || '<span class="text-[11px] text-[#9A948B]">目前未分配指導學員</span>'}
             </div>
-            <p class="text-xs text-[#5C534A] line-clamp-2 min-h-[2.25rem]">${escapeHTML(inst.note || '尚無資格備註')}</p>
+            <p class="text-xs text-[#5C534A] line-clamp-2 min-h-[1.75rem]">${escapeHTML(inst.note || '尚無資格備註')}</p>
           </div>
-          <div class="pt-3 border-t border-[#EFECE5] text-[11px] text-[#6B6156]">
+          <div class="pt-2 border-t border-[#EFECE5] text-[11px] text-[#6B6156]">
             ${archived ? '指派學員' : '指導中'} <span class="font-mono font-semibold text-[#2D2620]">${assignedTrainees.length}</span> 位
           </div>
         </div>`;
-    }
-
-    function renderInstructorHistoryGrid() {
-      const archivedInst = canViewAllRosters() ? appState.instructors.filter(i => i.status === '調職') : [];
-      document.getElementById('instructor-history-count-badge').textContent = `${archivedInst.length} 位`;
-      document.getElementById('count-nav-instructor-history').textContent = String(archivedInst.length);
-
-      const grid = document.getElementById('instructor-history-grid');
-      if (!archivedInst.length) {
-        grid.innerHTML = `<div class="col-span-full text-center py-10 text-xs text-[#7B7166]">目前無調職歸檔教官資料</div>`;
-        return;
-      }
-
-      grid.innerHTML = archivedInst.map(inst => renderInstructorCard(inst, true)).join('');
     }
 
     function getRoleBadgeClass(role) {
@@ -865,7 +878,7 @@ const backend = createOjtBackend(createClient, projectConfig);
       }
     }
 
-    const accountCollator = new Intl.Collator('zh-Hant-TW', { numeric: true, sensitivity: 'base' });
+    const naturalTextCollator = new Intl.Collator('zh-Hant-TW', { numeric: true, sensitivity: 'base' });
     const userPinRank = user => user.initials === 'admin' ? 0 : user.role === '管理者' ? 1 : 2;
     const userLoginTime = user => user.lastLoginAttemptAt || user.lastLoginAt || '';
 
@@ -883,10 +896,10 @@ const backend = createOjtBackend(createClient, projectConfig);
           return direction * (leftTime - rightTime);
         }
       } else {
-        const order = accountCollator.compare(left[key] || '', right[key] || '');
+        const order = naturalTextCollator.compare(left[key] || '', right[key] || '');
         if (order) return direction * order;
       }
-      return accountCollator.compare(left.initials, right.initials);
+      return naturalTextCollator.compare(left.initials, right.initials);
     }
 
     function renderUsersTable() {
@@ -950,10 +963,53 @@ const backend = createOjtBackend(createClient, projectConfig);
         </tr>`).join('');
     }
 
+    function detailTrainingKey(type, round) {
+      return `${type}|${round}`;
+    }
+
+    function traineeDetailTrainings(trainee) {
+      const currentType = traineeStatusLabel(trainee.status);
+      const currentKey = TRAINING_TYPES.includes(currentType) ? detailTrainingKey(currentType, trainingCycle(trainee, currentType).round) : '';
+      const groups = [...TRAINING_TYPES, UNCLASSIFIED_TRAINING].flatMap(type => {
+        const rounds = new Set(trainingRoundsShown(trainee, type));
+        const savedCycle = trainee.trainingCycles?.types?.[type];
+        if (savedCycle) rounds.add(trainingRound(savedCycle.round));
+        return [...rounds].map(round => {
+          const entries = trainingTotals(trainee, type, round);
+          const starts = entries.map(({ record }) => record.dateStart).filter(Boolean).sort();
+          const ends = entries.map(({ record }) => record.dateEnd || record.dateStart).filter(Boolean).sort();
+          return {
+            key: detailTrainingKey(type, round), type, round, entries,
+            hours: entries.at(-1)?.hours || 0, start: starts[0] || '', end: ends.at(-1) || ''
+          };
+        });
+      });
+      const current = groups.find(group => group.key === currentKey);
+      const history = groups.filter(group => group.key !== currentKey)
+        .sort((left, right) => right.end.localeCompare(left.end) || right.round - left.round);
+      return { current, history };
+    }
+
+    function traineeDetailTrainingButton(group, showDates) {
+      const title = trainingRoundLabel(group.type, group.round);
+      const period = showDates && group.start && group.end
+        ? `<span class="mt-1 block break-words font-mono text-[10px] text-[#6B6156]">${escapeHTML(group.start)} ～ ${escapeHTML(group.end)}</span>`
+        : '';
+      return `<button type="button" data-detail-training="${group.key}" aria-pressed="false" aria-controls="td-records-list"
+        class="w-full rounded-lg border border-[#E5E0D6] bg-white px-2.5 py-2 text-left hover:border-[#AE9984] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#7A5438] aria-pressed:border-[#AD8667] aria-pressed:bg-[#FAF3E8]">
+        <span class="block break-words text-xs font-semibold text-[#2D2620]">${title}</span>
+        <span class="mt-1 block text-[11px] text-[#5C534A]"><strong class="font-mono">${group.hours}</strong> 小時・<strong class="font-mono">${group.entries.length}</strong> 份</span>
+        ${period}
+      </button>`;
+    }
+
     function openTraineeDetailModal(traineeId) {
       const tr = appState.trainees.find(t => t.id === traineeId);
       if (!canViewTrainee(tr)) return;
-      if (uiState.selectedTraineeId !== traineeId) uiState.historyUnlocked = false;
+      if (uiState.selectedTraineeId !== traineeId) {
+        uiState.historyUnlocked = false;
+        uiState.detailTrainingKey = '';
+      }
       uiState.selectedTraineeId = traineeId;
 
       const isHistory = isHistoryTraineeStatus(tr.status);
@@ -996,39 +1052,55 @@ const backend = createOjtBackend(createClient, projectConfig);
             </div>`).join('')
         : '<div class="text-[11px] text-[#9A948B]">尚無檢定排程</div>';
 
+      const trainings = traineeDetailTrainings(tr);
       document.getElementById('td-info-cards').innerHTML = `
-        <div class="min-w-0 rounded-xl border border-[#E5E0D6] bg-[#FAF8F3] p-3.5">
-          <div class="text-xs font-semibold text-[#6B6156]">累計訓練時數</div>
-          <div class="mt-2 space-y-1 text-xs text-[#5C534A]">${renderTraineeTrainingTotals(tr)}</div>
+        <section data-detail-column="current" class="min-w-0 rounded-xl border border-[#E5E0D6] bg-[#FAF8F3] p-3.5">
+          <h4 class="mb-2 text-xs font-semibold text-[#2D2620]">目前訓練</h4>
+          ${trainings.current ? traineeDetailTrainingButton(trainings.current, false)
+            : '<p class="text-xs text-[#6B6156]">目前無進行中的訓練</p>'}
           <div class="mt-3 space-y-1 border-t border-[#E5E0D6] pt-2.5">
             <div class="text-xs font-semibold text-[#6B6156]">指導教官</div>
             ${assignments.length ? `<ul class="space-y-1 text-xs text-[#2D2620]">${assignments.map(label => `<li class="break-words">${escapeHTML(label)}</li>`).join('')}</ul>` : '<div class="text-xs text-[#6B6156]">尚未指派</div>'}
           </div>
-        </div>
-        <div class="min-w-0 rounded-xl border border-[#E5E0D6] bg-white p-3.5">
+        </section>
+        <section data-detail-column="schedule" class="min-w-0 rounded-xl border border-[#E5E0D6] bg-white p-3.5">
           <div class="mb-1.5 flex flex-wrap items-center justify-between gap-2">
-            <span class="text-xs font-semibold text-[#2D2620]">訓練行程</span>
+            <h4 class="text-xs font-semibold text-[#2D2620]">目前訓練行程</h4>
             ${canManageExams ? '<button type="button" id="btn-td-add-exam" class="text-xs font-semibold text-[#7A5438] hover:underline">+ 安排行程</button>' : ''}
           </div>
           <div class="space-y-0.5">${examsHtml}</div>
-        </div>`;
+        </section>
+        <section data-detail-column="history" class="min-w-0 rounded-xl border border-[#E5E0D6] bg-[#FAF8F3] p-3.5">
+          <h4 class="mb-2 text-xs font-semibold text-[#2D2620]">歷史訓練</h4>
+          <div class="space-y-2">
+            ${trainings.history.length ? trainings.history.map(group => traineeDetailTrainingButton(group, true)).join('')
+              : '<p class="text-xs text-[#6B6156]">尚無歷史訓練</p>'}
+          </div>
+        </section>`;
 
-      renderTraineeRecordsList(tr, locked);
+      renderTraineeRecordsList(tr, locked, trainings);
       openModal('modal-trainee-detail');
     }
 
-    function renderTraineeRecordsList(tr, locked) {
-      const records = tr.counselingRecords || [];
+    function renderTraineeRecordsList(tr, locked, trainings = traineeDetailTrainings(tr)) {
+      const { current, history } = trainings;
+      const selection = [current, ...history].find(group => group?.key === uiState.detailTrainingKey)
+        || current || history[0];
+      if (uiState.detailTrainingKey && selection?.key !== uiState.detailTrainingKey) uiState.detailTrainingKey = '';
+      document.getElementById('td-records-training').textContent = selection
+        ? trainingRoundLabel(selection.type, selection.round) : '';
+      document.querySelectorAll('#td-info-cards [data-detail-training]').forEach(button => {
+        button.setAttribute('aria-pressed', String(button.dataset.detailTraining === selection?.key));
+      });
       const listEl = document.getElementById('td-records-list');
-      if (!records.length) {
-        listEl.innerHTML = `<div class="rounded-xl border border-dashed border-[#D8D1C5] p-8 text-center text-xs text-[#7B7166]">尚無實務訓練輔導紀錄表，請點擊右上角「新增輔導紀錄表」建立。</div>`;
+      if (!selection?.entries.length) {
+        const message = selection ? '這次訓練尚無輔導紀錄表。' : '尚無實務訓練輔導紀錄表。';
+        listEl.innerHTML = `<div class="rounded-xl border border-dashed border-[#D8D1C5] p-8 text-center text-xs text-[#7B7166]">${message}</div>`;
         return;
       }
 
-      const recordHours = new Map([...TRAINING_TYPES, UNCLASSIFIED_TRAINING].flatMap(type =>
-        trainingRoundsShown(tr, type).flatMap(round =>
-          trainingTotals(tr, type, round).map(({ record, hours }) => [record.id, hours]))));
-      listEl.innerHTML = [...records].reverse().sort(compareRecordDates).map(rec => {
+      listEl.innerHTML = [...selection.entries].reverse().sort((left, right) => compareRecordDates(left.record, right.record))
+        .map(({ record: rec, hours }) => {
         const canEditRec = canWriteCounselingRecord(tr, rec);
         return `
           <div class="rounded-xl border border-[#E5E0D6] bg-white p-3.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5">
@@ -1039,7 +1111,7 @@ const backend = createOjtBackend(createClient, projectConfig);
                 <span class="text-xs font-mono text-[#5C534A]">${escapeHTML(rec.dateStart)} ~ ${escapeHTML(rec.dateEnd)}</span>
               </div>
               <div class="flex flex-wrap items-center gap-2">
-                <span class="text-[11px] text-[#5C534A]">累計 <strong class="font-mono text-[#2D2620]">${recordHours.get(rec.id)}h</strong>・教官：<strong class="font-mono">${escapeHTML(rec.instructorInitials)}</strong></span>
+                <span class="text-[11px] text-[#5C534A]">累計 <strong class="font-mono text-[#2D2620]">${hours}h</strong>・教官：<strong class="font-mono">${escapeHTML(rec.instructorInitials)}</strong></span>
                 ${(rec.pdoComment || rec.headComment || rec.adminComment) ? '<span class="px-2 py-0.5 rounded-md bg-[#FCF4F2] border border-[#E0B2AA] text-[#8C372C] text-[10px] font-semibold">主管已批示</span>' : ''}
               </div>
             </div>
@@ -1999,9 +2071,9 @@ const backend = createOjtBackend(createClient, projectConfig);
       updateRoleUI();
       renderMergedCalendar();
       renderTraineesGrid();
-      renderInstructorsGrid();
+      renderInstructorRoster(false);
       renderHistoryGrid();
-      renderInstructorHistoryGrid();
+      renderInstructorRoster(true);
       renderUsersTable();
     }
 
@@ -2195,6 +2267,8 @@ const backend = createOjtBackend(createClient, projectConfig);
         currentViewingRecordCtx = { traineeId: '', recordId: '' };
         document.getElementById('cv-content').replaceChildren();
         document.getElementById('td-records-list').replaceChildren();
+        document.getElementById('search-instructors').value = '';
+        document.getElementById('search-instructor-history').value = '';
         uiState.selectedTraineeId = '';
         uiState.historyUnlocked = false;
         uiState.userSort = { key: '', direction: 1 };
@@ -2580,6 +2654,8 @@ const backend = createOjtBackend(createClient, projectConfig);
       });
 
 
+      document.getElementById('search-instructors').addEventListener('input', () => renderInstructorRoster(false));
+      document.getElementById('search-instructor-history').addEventListener('input', () => renderInstructorRoster(true));
       document.getElementById('filter-trainee-cohort').addEventListener('change', renderTraineesGrid);
       document.getElementById('trainees-grid').addEventListener('change', async e => {
         const select = e.target.closest('[data-trainee-card-status]');
@@ -2735,6 +2811,15 @@ const backend = createOjtBackend(createClient, projectConfig);
         } finally {
           authenticating = false;
         }
+      });
+
+      document.getElementById('td-info-cards').addEventListener('click', event => {
+        const button = event.target.closest('[data-detail-training]');
+        if (!button) return;
+        const trainee = appState.trainees.find(item => item.id === uiState.selectedTraineeId);
+        if (!canViewTrainee(trainee)) return;
+        uiState.detailTrainingKey = button.dataset.detailTraining;
+        renderTraineeRecordsList(trainee, isTraineeLocked(trainee));
       });
 
       document.getElementById('btn-new-counseling').addEventListener('click', () => {
@@ -2901,6 +2986,8 @@ const backend = createOjtBackend(createClient, projectConfig);
           counselingForm.inert = false;
           return;
         }
+        const recordTrainingKey = detailTrainingKey(type, draft.trainingRound);
+        uiState.detailTrainingKey = !recordId || uiState.detailTrainingKey ? recordTrainingKey : '';
         closeModal('modal-counseling-form');
         refreshAllViews();
         openTraineeDetailModal(traineeId);
