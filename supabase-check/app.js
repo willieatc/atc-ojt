@@ -2033,11 +2033,38 @@ const backend = createOjtBackend(createClient, projectConfig);
     }
 
     function rosterColumns(line) {
-      return line.split(/[,\t]/).map(value => value.trim().replace(/^"|"$/g, ''));
+      const columns = [];
+      const delimiter = line.includes('\t') ? '\t' : ',';
+      let cell = '';
+      let quoted = false;
+      for (let index = 0; index < line.length; index++) {
+        const character = line[index];
+        if (character === '"' && quoted && line[index + 1] === '"') {
+          cell += '"';
+          index++;
+        } else if (character === '"' && (quoted || !cell.trim())) {
+          quoted = !quoted;
+        } else if (character === delimiter && !quoted) {
+          columns.push(cell.trim());
+          cell = '';
+        } else {
+          cell += character;
+        }
+      }
+      columns.push(cell.trim());
+      return columns;
+    }
+
+    function normalizeRosterDate(value) {
+      const normalized = value.normalize('NFKC');
+      const match = /^(\d{4})([-/])(\d{1,2})\2(\d{1,2})$/.exec(normalized);
+      if (!match) return value;
+      const [, year, , month, day] = match;
+      return `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
     }
 
     function parseRosterCsvText(rawText, targetRole) {
-      const lines = rawText.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+      const lines = rawText.split(/\r\n|\n|\r/).filter(line => line.trim());
       const header = rosterColumns(lines[0] || '');
       const hasHeader = ['代字', 'initials'].includes(header[0].toLowerCase());
       return lines.slice(hasHeader ? 1 : 0).flatMap(line => {
@@ -2050,7 +2077,8 @@ const backend = createOjtBackend(createClient, projectConfig);
         if (targetRole === '指導教官') return [{ initials, name, cohort: data[0] || '105年特考' }];
         const [examYear = '', status = '', cohort = '', trainingStart = '', trainingEnd = ''] = data;
         return [{ initials, name, examYear: examYear || '114', status: traineeStatusLabel(status),
-          cohort: cohort || `${examYear || '114'}年特考`, trainingStart, trainingEnd }];
+          cohort: cohort || `${examYear || '114'}年特考`, trainingStart: normalizeRosterDate(trainingStart),
+          trainingEnd: normalizeRosterDate(trainingEnd) }];
       });
     }
 
@@ -3475,6 +3503,7 @@ const backend = createOjtBackend(createClient, projectConfig);
       const rosterModal = document.getElementById('modal-roster-import');
       let rosterReadVersion = 0;
       let pendingRoster = null;
+      let importingRoster = false;
 
       function resetRosterUpload() {
         rosterReadVersion++;
@@ -3582,7 +3611,7 @@ const backend = createOjtBackend(createClient, projectConfig);
       });
 
       rosterUpload.addEventListener('click', async () => {
-        if (!isAdministrator()) return;
+        if (!isAdministrator() || importingRoster || saving || authenticating) return;
         if (!rosterType.value) {
           showToast('請先選擇學員或教官名冊。', 'error');
           rosterType.focus();
@@ -3593,12 +3622,19 @@ const backend = createOjtBackend(createClient, projectConfig);
           return;
         }
         const { role, rows } = pendingRoster;
-        resetRosterUpload();
-        const ids = role === '學員' ? await importTraineeRoster(rows) : await importInstructorRoster(rows);
-        if (!ids) return;
-        const results = [];
+        importingRoster = true;
+        rosterType.disabled = true;
+        rosterUpload.disabled = true;
+        rosterUpload.textContent = '匯入中…';
         authenticating = true;
         try {
+          const ids = role === '學員' ? await importTraineeRoster(rows) : await importInstructorRoster(rows);
+          if (!ids) {
+            rosterPreview.textContent = '儲存未完成，名冊仍保留於此。請確認連線後再試。';
+            return;
+          }
+          pendingRoster = null;
+          const results = [];
           for (let offset = 0; offset < ids.length; offset += 15) {
             const batch = ids.slice(offset, offset + 15);
             try {
@@ -3616,6 +3652,10 @@ const backend = createOjtBackend(createClient, projectConfig);
           if (results.some(row => row.password)) await reloadAccountTable().catch(error => showToast(error.message, 'error'));
         } finally {
           authenticating = false;
+          importingRoster = false;
+          rosterType.disabled = false;
+          rosterUpload.disabled = false;
+          rosterUpload.textContent = pendingRoster ? '確認匯入' : '上傳 CSV 檔案';
         }
       });
 
@@ -3630,15 +3670,26 @@ const backend = createOjtBackend(createClient, projectConfig);
         try {
           const bytes = await file.arrayBuffer();
           if (version !== rosterReadVersion || rosterModal.classList.contains('hidden') || !isAdministrator()) return;
-          let text;
-          try {
-            text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-          } catch {
-            text = new TextDecoder('big5').decode(bytes);
+          const [first, second] = new Uint8Array(bytes, 0, Math.min(2, bytes.byteLength));
+          if ((first === 0x50 && second === 0x4b) || (first === 0xd0 && second === 0xcf)) {
+            rosterPreview.textContent = '請先將 Excel 活頁簿另存為 CSV，再上傳。';
+            return;
           }
 
-          const heading = text.trimStart().split(/\r?\n/, 1)[0].split(/[,\t]/)
-            .map(column => column.trim().replace(/^"|"$/g, '')).join(',');
+          let text;
+          if (first === 0xff && second === 0xfe) {
+            text = new TextDecoder('utf-16le', { fatal: true }).decode(bytes);
+          } else if (first === 0xfe && second === 0xff) {
+            text = new TextDecoder('utf-16be', { fatal: true }).decode(bytes);
+          } else {
+            try {
+              text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+            } catch {
+              text = new TextDecoder('big5', { fatal: true }).decode(bytes);
+            }
+          }
+
+          const heading = rosterColumns(text.trimStart().split(/\r\n|\n|\r/, 1)[0]).join(',');
           const templateRole = heading === ['代字,姓名,期別', '代字,姓名,員工編號,期別'].includes(heading) ? '指導教官' :
             ['代字,姓名,特考年份,訓練狀態,期別', '代字,姓名,特考年份,訓練狀態,期別,訓練起始日期,訓練結束日期',
               '代字,姓名,員工編號,特考年份,訓練狀態,期別',
@@ -3655,14 +3706,14 @@ const backend = createOjtBackend(createClient, projectConfig);
             return;
           }
           if (role === '學員' && rows.some(row => !validTrainingPeriod(row.trainingStart, row.trainingEnd))) {
-            rosterPreview.textContent = '訓練期程須成對提供，請使用 YYYY-MM-DD，並確認起日不晚於迄日。';
+            rosterPreview.textContent = '訓練期程須成對提供，請確認日期有效且起日不晚於迄日。日期可用 YYYY-MM-DD 或 YYYY/M/D。';
             return;
           }
           if (!rows.length) {
             rosterPreview.textContent = '未讀到有效的名冊資料，請重新選擇檔案。';
             return;
           }
-          pendingRoster = { role, rows };
+          pendingRoster = { role, rows: rows.map(row => ({ ...row, id: crypto.randomUUID() })) };
           rosterPreview.textContent = `已選擇 ${file.name}，共 ${rows.length} 筆。確認後匯入名冊。`;
           rosterUpload.textContent = '確認匯入';
         } catch {
@@ -3674,9 +3725,8 @@ const backend = createOjtBackend(createClient, projectConfig);
 
       async function importTraineeRoster(rows) {
         const ids = rows.map(row => {
-          const newId = crypto.randomUUID();
           appState.trainees.push({
-            id: newId,
+            id: row.id,
             initials: row.initials,
             name: row.name,
             examYear: row.examYear,
@@ -3689,7 +3739,7 @@ const backend = createOjtBackend(createClient, projectConfig);
             exams: {},
             counselingRecords: []
           });
-          return newId;
+          return row.id;
         });
         if (!await saveState()) return;
         refreshAllViews();
@@ -3699,16 +3749,15 @@ const backend = createOjtBackend(createClient, projectConfig);
 
       async function importInstructorRoster(rows) {
         const ids = rows.map(row => {
-          const id = crypto.randomUUID();
           appState.instructors.push({
-            id,
+            id: row.id,
             initials: row.initials,
             name: row.name,
             cohort: row.cohort,
             status: '在職',
             note: ''
           });
-          return id;
+          return row.id;
         });
         if (!await saveState()) return;
         refreshAllViews();

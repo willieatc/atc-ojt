@@ -24690,10 +24690,36 @@ function confirmStatusChange(name, status) {
   return window.confirm(`\u78BA\u5B9A\u5C07\u300C${name}\u300D\u7684\u72C0\u614B\u6539\u70BA\u300C${status}\u300D\uFF1F`);
 }
 function rosterColumns(line) {
-  return line.split(/[,\t]/).map((value) => value.trim().replace(/^"|"$/g, ""));
+  const columns = [];
+  const delimiter = line.includes("	") ? "	" : ",";
+  let cell = "";
+  let quoted = false;
+  for (let index = 0; index < line.length; index++) {
+    const character = line[index];
+    if (character === '"' && quoted && line[index + 1] === '"') {
+      cell += '"';
+      index++;
+    } else if (character === '"' && (quoted || !cell.trim())) {
+      quoted = !quoted;
+    } else if (character === delimiter && !quoted) {
+      columns.push(cell.trim());
+      cell = "";
+    } else {
+      cell += character;
+    }
+  }
+  columns.push(cell.trim());
+  return columns;
+}
+function normalizeRosterDate(value) {
+  const normalized = value.normalize("NFKC");
+  const match = /^(\d{4})([-/])(\d{1,2})\2(\d{1,2})$/.exec(normalized);
+  if (!match) return value;
+  const [, year, , month, day] = match;
+  return `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
 }
 function parseRosterCsvText(rawText, targetRole) {
-  const lines = rawText.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  const lines = rawText.split(/\r\n|\n|\r/).filter((line) => line.trim());
   const header = rosterColumns(lines[0] || "");
   const hasHeader = ["\u4EE3\u5B57", "initials"].includes(header[0].toLowerCase());
   return lines.slice(hasHeader ? 1 : 0).flatMap((line) => {
@@ -24710,8 +24736,8 @@ function parseRosterCsvText(rawText, targetRole) {
       examYear: examYear || "114",
       status: traineeStatusLabel(status),
       cohort: cohort || `${examYear || "114"}\u5E74\u7279\u8003`,
-      trainingStart,
-      trainingEnd
+      trainingStart: normalizeRosterDate(trainingStart),
+      trainingEnd: normalizeRosterDate(trainingEnd)
     }];
   });
 }
@@ -26043,6 +26069,7 @@ function bindAllEvents() {
   const rosterModal = document.getElementById("modal-roster-import");
   let rosterReadVersion = 0;
   let pendingRoster = null;
+  let importingRoster = false;
   function resetRosterUpload() {
     rosterReadVersion++;
     pendingRoster = null;
@@ -26146,7 +26173,7 @@ function bindAllEvents() {
     }
   });
   rosterUpload.addEventListener("click", async () => {
-    if (!isAdministrator()) return;
+    if (!isAdministrator() || importingRoster || saving || authenticating) return;
     if (!rosterType.value) {
       showToast("\u8ACB\u5148\u9078\u64C7\u5B78\u54E1\u6216\u6559\u5B98\u540D\u518A\u3002", "error");
       rosterType.focus();
@@ -26157,12 +26184,19 @@ function bindAllEvents() {
       return;
     }
     const { role, rows } = pendingRoster;
-    resetRosterUpload();
-    const ids = role === "\u5B78\u54E1" ? await importTraineeRoster(rows) : await importInstructorRoster(rows);
-    if (!ids) return;
-    const results = [];
+    importingRoster = true;
+    rosterType.disabled = true;
+    rosterUpload.disabled = true;
+    rosterUpload.textContent = "\u532F\u5165\u4E2D\u2026";
     authenticating = true;
     try {
+      const ids = role === "\u5B78\u54E1" ? await importTraineeRoster(rows) : await importInstructorRoster(rows);
+      if (!ids) {
+        rosterPreview.textContent = "\u5132\u5B58\u672A\u5B8C\u6210\uFF0C\u540D\u518A\u4ECD\u4FDD\u7559\u65BC\u6B64\u3002\u8ACB\u78BA\u8A8D\u9023\u7DDA\u5F8C\u518D\u8A66\u3002";
+        return;
+      }
+      pendingRoster = null;
+      const results = [];
       for (let offset = 0; offset < ids.length; offset += 15) {
         const batch = ids.slice(offset, offset + 15);
         try {
@@ -26180,6 +26214,10 @@ function bindAllEvents() {
       if (results.some((row) => row.password)) await reloadAccountTable().catch((error) => showToast(error.message, "error"));
     } finally {
       authenticating = false;
+      importingRoster = false;
+      rosterType.disabled = false;
+      rosterUpload.disabled = false;
+      rosterUpload.textContent = pendingRoster ? "\u78BA\u8A8D\u532F\u5165" : "\u4E0A\u50B3 CSV \u6A94\u6848";
     }
   });
   rosterFile.addEventListener("change", async () => {
@@ -26192,13 +26230,24 @@ function bindAllEvents() {
     try {
       const bytes = await file.arrayBuffer();
       if (version5 !== rosterReadVersion || rosterModal.classList.contains("hidden") || !isAdministrator()) return;
-      let text;
-      try {
-        text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-      } catch {
-        text = new TextDecoder("big5").decode(bytes);
+      const [first, second] = new Uint8Array(bytes, 0, Math.min(2, bytes.byteLength));
+      if (first === 80 && second === 75 || first === 208 && second === 207) {
+        rosterPreview.textContent = "\u8ACB\u5148\u5C07 Excel \u6D3B\u9801\u7C3F\u53E6\u5B58\u70BA CSV\uFF0C\u518D\u4E0A\u50B3\u3002";
+        return;
       }
-      const heading = text.trimStart().split(/\r?\n/, 1)[0].split(/[,\t]/).map((column) => column.trim().replace(/^"|"$/g, "")).join(",");
+      let text;
+      if (first === 255 && second === 254) {
+        text = new TextDecoder("utf-16le", { fatal: true }).decode(bytes);
+      } else if (first === 254 && second === 255) {
+        text = new TextDecoder("utf-16be", { fatal: true }).decode(bytes);
+      } else {
+        try {
+          text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+        } catch {
+          text = new TextDecoder("big5", { fatal: true }).decode(bytes);
+        }
+      }
+      const heading = rosterColumns(text.trimStart().split(/\r\n|\n|\r/, 1)[0]).join(",");
       const templateRole = heading === ["\u4EE3\u5B57,\u59D3\u540D,\u671F\u5225", "\u4EE3\u5B57,\u59D3\u540D,\u54E1\u5DE5\u7DE8\u865F,\u671F\u5225"].includes(heading) ? "\u6307\u5C0E\u6559\u5B98" : [
         "\u4EE3\u5B57,\u59D3\u540D,\u7279\u8003\u5E74\u4EFD,\u8A13\u7DF4\u72C0\u614B,\u671F\u5225",
         "\u4EE3\u5B57,\u59D3\u540D,\u7279\u8003\u5E74\u4EFD,\u8A13\u7DF4\u72C0\u614B,\u671F\u5225,\u8A13\u7DF4\u8D77\u59CB\u65E5\u671F,\u8A13\u7DF4\u7D50\u675F\u65E5\u671F",
@@ -26216,14 +26265,14 @@ function bindAllEvents() {
         return;
       }
       if (role === "\u5B78\u54E1" && rows.some((row) => !validTrainingPeriod(row.trainingStart, row.trainingEnd))) {
-        rosterPreview.textContent = "\u8A13\u7DF4\u671F\u7A0B\u9808\u6210\u5C0D\u63D0\u4F9B\uFF0C\u8ACB\u4F7F\u7528 YYYY-MM-DD\uFF0C\u4E26\u78BA\u8A8D\u8D77\u65E5\u4E0D\u665A\u65BC\u8FC4\u65E5\u3002";
+        rosterPreview.textContent = "\u8A13\u7DF4\u671F\u7A0B\u9808\u6210\u5C0D\u63D0\u4F9B\uFF0C\u8ACB\u78BA\u8A8D\u65E5\u671F\u6709\u6548\u4E14\u8D77\u65E5\u4E0D\u665A\u65BC\u8FC4\u65E5\u3002\u65E5\u671F\u53EF\u7528 YYYY-MM-DD \u6216 YYYY/M/D\u3002";
         return;
       }
       if (!rows.length) {
         rosterPreview.textContent = "\u672A\u8B80\u5230\u6709\u6548\u7684\u540D\u518A\u8CC7\u6599\uFF0C\u8ACB\u91CD\u65B0\u9078\u64C7\u6A94\u6848\u3002";
         return;
       }
-      pendingRoster = { role, rows };
+      pendingRoster = { role, rows: rows.map((row) => ({ ...row, id: crypto.randomUUID() })) };
       rosterPreview.textContent = `\u5DF2\u9078\u64C7 ${file.name}\uFF0C\u5171 ${rows.length} \u7B46\u3002\u78BA\u8A8D\u5F8C\u532F\u5165\u540D\u518A\u3002`;
       rosterUpload.textContent = "\u78BA\u8A8D\u532F\u5165";
     } catch {
@@ -26234,9 +26283,8 @@ function bindAllEvents() {
   });
   async function importTraineeRoster(rows) {
     const ids = rows.map((row) => {
-      const newId = crypto.randomUUID();
       appState.trainees.push({
-        id: newId,
+        id: row.id,
         initials: row.initials,
         name: row.name,
         examYear: row.examYear,
@@ -26249,7 +26297,7 @@ function bindAllEvents() {
         exams: {},
         counselingRecords: []
       });
-      return newId;
+      return row.id;
     });
     if (!await saveState()) return;
     refreshAllViews();
@@ -26258,16 +26306,15 @@ function bindAllEvents() {
   }
   async function importInstructorRoster(rows) {
     const ids = rows.map((row) => {
-      const id = crypto.randomUUID();
       appState.instructors.push({
-        id,
+        id: row.id,
         initials: row.initials,
         name: row.name,
         cohort: row.cohort,
         status: "\u5728\u8077",
         note: ""
       });
-      return id;
+      return row.id;
     });
     if (!await saveState()) return;
     refreshAllViews();
