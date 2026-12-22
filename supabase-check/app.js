@@ -1271,11 +1271,11 @@ const uiState = {
               <td colspan="3" style="padding:2pt 0;vertical-align:top;">單位 Facility: &nbsp;${facilityName}</td>
             </tr>
             <tr>
-              <td style="width:27%;padding:2pt 4pt 2pt 0;vertical-align:top;">
-                <div>姓名 &nbsp;&nbsp;&nbsp;&nbsp;${escapeHTML(tr.name)}</div>
+              <td style="width:30%;padding:2pt 4pt 2pt 0;vertical-align:top;">
+                <div style="white-space:nowrap;">姓名 &nbsp;&nbsp;${escapeHTML(tr.name)}</div>
                 <div>Name:</div>
               </td>
-              <td style="width:45%;padding:2pt 4pt;vertical-align:top;white-space:nowrap;">
+              <td style="width:42%;padding:2pt 4pt;vertical-align:top;white-space:nowrap;">
                 <div>日期: &nbsp;${escapeHTML(rocStart)}~${escapeHTML(rocEnd)}</div>
                 <div>Date:</div>
               </td>
