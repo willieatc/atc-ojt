@@ -1219,10 +1219,6 @@ https://github.com/nodeca/pako/blob/main/LICENSE
               <button type="button" id="btn-batch-clear-all" class="text-[11px] font-medium text-[#7B7166] hover:underline">清除</button>
             </div>
           </div>
-          <div class="flex items-center justify-between rounded-lg bg-[#FAF8F3] px-3 py-2">
-            <span class="text-xs font-semibold">行程狀態</span>
-            <button type="button" id="btn-batch-status" role="switch" aria-label="批次行程已完成" aria-checked="false" class="rounded-full border px-3 py-1 text-xs font-semibold">已排定</button>
-          </div>
           <div id="batch-trainees-checklist" class="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-32 overflow-y-auto p-2.5 rounded-xl border border-[#E5E0D6] bg-[#FAF8F3]"></div>
         </div>
 
@@ -1293,6 +1289,9 @@ https://github.com/nodeca/pako/blob/main/LICENSE
             <button type="button" id="btn-existing-exam-clear" class="text-[11px] font-medium text-[#7B7166] hover:underline">清除</button>
           </div>
         </div>
+        <label for="existing-exam-filter" class="flex items-center justify-between gap-2 text-xs font-medium text-[#5C534A]">行程篩選
+          <select id="existing-exam-filter" class="min-w-0 flex-1 px-3 py-1.5 text-xs rounded-lg border border-[#D8D1C5] bg-white"><option value="">全部行程</option></select>
+        </label>
         <div id="existing-exam-checklist" class="space-y-2 max-h-72 overflow-y-auto p-2.5 rounded-xl border border-[#E5E0D6] bg-[#FAF8F3]"></div>
         <label class="flex items-center justify-between rounded-xl border border-[#E5E0D6] bg-[#FAF8F3] px-3.5 py-2.5 text-xs font-medium">更新為
           <select id="existing-exam-status" class="px-3 py-1.5 rounded-lg border border-[#D8D1C5] bg-white">
@@ -24807,11 +24806,17 @@ function setExamModalLayout(batch) {
 function renderExistingExamBatch(preserveSelection=false) {
   const selected = new Set(preserveSelection ? [...document.querySelectorAll("#existing-exam-checklist input:checked")].map(c=>JSON.stringify([c.dataset.existingExam,c.dataset.eventKey])) : []);
   const month=`${uiState.calendarYear}-${String(uiState.calendarMonth+1).padStart(2,"0")}`;
-  const rows=appState.trainees.filter(t=>!isHistoryTraineeStatus(t.status) && (uiState.calendarTraineeFilter==="ALL"||t.initials===uiState.calendarTraineeFilter))
+  const allRows=appState.trainees.filter(t=>!isHistoryTraineeStatus(t.status) && (uiState.calendarTraineeFilter==="ALL"||t.initials===uiState.calendarTraineeFilter))
     .flatMap(t=>Object.entries(t.exams||{}).filter(([k,ex])=>ex.date?.startsWith(month)).map(([key,ex])=>({t,key,ex})))
     .sort((a,b)=>a.ex.date.localeCompare(b.ex.date)||a.t.initials.localeCompare(b.t.initials)||a.ex.label.localeCompare(b.ex.label));
+  const filter=document.getElementById("existing-exam-filter");
+  const previous=filter.value;
+  const labels=[...new Set(allRows.map(({ex})=>ex.label))].sort((a,b)=>a.localeCompare(b,"zh-Hant"));
+  filter.replaceChildren(new Option("全部行程",""),...labels.map(label=>new Option(label,label)));
+  filter.value=labels.includes(previous)?previous:"";
+  const rows=allRows.filter(({ex})=>!filter.value||ex.label===filter.value);
   const form=document.getElementById("form-exam-status-batch");
-  document.getElementById("existing-exam-month").textContent=`${month}｜${rows.length} 筆行程`;
+  document.getElementById("existing-exam-month").textContent=filter.value? `${month}｜${rows.length} / ${allRows.length} 筆行程`:`${month}｜${rows.length} 筆行程`;
   document.getElementById("existing-exam-checklist").innerHTML=rows.length?rows.map(({t,key,ex})=>`
     <label class="flex items-start gap-2 rounded-lg border border-[#E5E0D6] bg-white p-2.5 text-xs cursor-pointer">
       <input type="checkbox" data-existing-exam="${escapeHTML(t.id)}" data-event-key="${escapeHTML(key)}" class="mt-0.5 accent-[#7A5438]">
@@ -24894,12 +24899,7 @@ function openExamEditModal(traineeId = "", examKey = "", selectedDate = "") {
   }
   openModal("modal-exam-edit");
 }
-function setBatchExamStatus(completed) {
-  const button = document.getElementById("btn-batch-status");
-  button.setAttribute("aria-checked", String(completed));
-  button.textContent = completed ? "\u5DF2\u5B8C\u6210" : "\u5DF2\u6392\u5B9A";
-  button.classList.toggle("bg-[#EEF3EF]", completed);
-}
+
 function openBatchExamModal() {
   if (!isAdminLike()) return;
   setExamModalLayout(true);
@@ -24907,7 +24907,6 @@ function openBatchExamModal() {
   renderExistingExamBatch();
   const form = document.getElementById("form-exam-batch");
   form.reset();
-  setBatchExamStatus(false);
   const activeTrainees = appState.trainees.filter((t) => !isHistoryTraineeStatus(t.status));
   document.getElementById("batch-trainees-checklist").innerHTML = activeTrainees.map((t) => `
         <label class="inline-flex items-center gap-1.5 text-xs text-[#2D2620] cursor-pointer">
@@ -25474,6 +25473,7 @@ function bindAllEvents() {
     }
   });
   document.getElementById("btn-open-schedule-exam").addEventListener("click", openBatchExamModal);
+  document.getElementById("existing-exam-filter").addEventListener("change",()=>renderExistingExamBatch(true));
   for (const [id,checked] of [["btn-existing-exam-all",true],["btn-existing-exam-clear",false]]) {
     document.getElementById(id).addEventListener("click",()=>document.querySelectorAll("#existing-exam-checklist input").forEach(c=>{c.checked=checked;}));
   }
@@ -25558,9 +25558,6 @@ function bindAllEvents() {
       c.checked = false;
     });
   });
-  document.getElementById("btn-batch-status").addEventListener("click", (e) => {
-    setBatchExamStatus(e.currentTarget.getAttribute("aria-checked") !== "true");
-  });
   document.getElementById("form-exam-batch").addEventListener("submit", async (e) => {
     e.preventDefault();
     if (!isAdminLike()) return;
@@ -25596,7 +25593,7 @@ function bindAllEvents() {
           label,
           date: dateVal,
           note: batchNote || tr.exams[saveKey]?.note || "",
-          completed: document.getElementById("btn-batch-status").getAttribute("aria-checked") === "true"
+          completed: Boolean(tr.exams[saveKey]?.completed)
         };
         appliedCount++;
       });

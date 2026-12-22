@@ -14,8 +14,11 @@ for (const script of [html.match(/<script type="module">([\s\S]*?)<\/script>/)[1
   assert.equal(matchingExamKey(existing,'written_exam','學科考核','2026-12-15','written_exam'),undefined);
   assert.equal(matchingExamKey(existing,'custom','自訂測驗','2026-12-24'),'custom_1');
   assert.notEqual(newExamKey('written_exam'),newExamKey('written_exam'));
+  assert.ok(!script.includes('btn-batch-status'));
+  assert.ok(script.includes('completed: Boolean(tr.exams[saveKey]?.completed)'));
+  assert.ok(script.includes('ex.label===filter.value'));
   assert.ok(script.includes('events.forEach(ex=>{ex.completed=completed;})'));
   assert.ok(script.includes('data-jump-instructor') && script.includes('data-jump-trainee'));
 }
-for (const markup of [html,sourceHtml]) assert.ok(markup.includes('id="form-exam-status-batch"')&&markup.includes('id="exam-batch-panels"')&&!markup.includes('id="btn-open-exam-status-batch"'));
+for (const markup of [html,sourceHtml]) assert.ok(markup.includes('id="form-exam-status-batch"')&&markup.includes('id="exam-batch-panels"')&&markup.includes('id="existing-exam-filter"')&&!markup.includes('id="btn-batch-status"')&&!markup.includes('id="btn-open-exam-status-batch"'));
 console.log('Schedule and linked roster checks passed');

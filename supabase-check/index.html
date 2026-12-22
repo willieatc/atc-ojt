@@ -1219,10 +1219,6 @@ https://github.com/nodeca/pako/blob/main/LICENSE
               <button type="button" id="btn-batch-clear-all" class="text-[11px] font-medium text-[#7B7166] hover:underline">清除</button>
             </div>
           </div>
-          <div class="flex items-center justify-between rounded-lg bg-[#FAF8F3] px-3 py-2">
-            <span class="text-xs font-semibold">行程狀態</span>
-            <button type="button" id="btn-batch-status" role="switch" aria-label="批次行程已完成" aria-checked="false" class="rounded-full border px-3 py-1 text-xs font-semibold">已排定</button>
-          </div>
           <div id="batch-trainees-checklist" class="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-32 overflow-y-auto p-2.5 rounded-xl border border-[#E5E0D6] bg-[#FAF8F3]"></div>
         </div>
 
@@ -1293,6 +1289,9 @@ https://github.com/nodeca/pako/blob/main/LICENSE
             <button type="button" id="btn-existing-exam-clear" class="text-[11px] font-medium text-[#7B7166] hover:underline">清除</button>
           </div>
         </div>
+        <label for="existing-exam-filter" class="flex items-center justify-between gap-2 text-xs font-medium text-[#5C534A]">行程篩選
+          <select id="existing-exam-filter" class="min-w-0 flex-1 px-3 py-1.5 text-xs rounded-lg border border-[#D8D1C5] bg-white"><option value="">全部行程</option></select>
+        </label>
         <div id="existing-exam-checklist" class="space-y-2 max-h-72 overflow-y-auto p-2.5 rounded-xl border border-[#E5E0D6] bg-[#FAF8F3]"></div>
         <label class="flex items-center justify-between rounded-xl border border-[#E5E0D6] bg-[#FAF8F3] px-3.5 py-2.5 text-xs font-medium">更新為
           <select id="existing-exam-status" class="px-3 py-1.5 rounded-lg border border-[#D8D1C5] bg-white">

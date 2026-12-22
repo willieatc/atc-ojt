@@ -2054,11 +2054,17 @@ function setExamModalLayout(batch) {
 function renderExistingExamBatch(preserveSelection=false) {
   const selected = new Set(preserveSelection ? [...document.querySelectorAll("#existing-exam-checklist input:checked")].map(c=>JSON.stringify([c.dataset.existingExam,c.dataset.eventKey])) : []);
   const month=`${uiState.calendarYear}-${String(uiState.calendarMonth+1).padStart(2,"0")}`;
-  const rows=appState.trainees.filter(t=>!isHistoryTraineeStatus(t.status) && (uiState.calendarTraineeFilter==="ALL"||t.initials===uiState.calendarTraineeFilter))
+  const allRows=appState.trainees.filter(t=>!isHistoryTraineeStatus(t.status) && (uiState.calendarTraineeFilter==="ALL"||t.initials===uiState.calendarTraineeFilter))
     .flatMap(t=>Object.entries(t.exams||{}).filter(([k,ex])=>ex.date?.startsWith(month)).map(([key,ex])=>({t,key,ex})))
     .sort((a,b)=>a.ex.date.localeCompare(b.ex.date)||a.t.initials.localeCompare(b.t.initials)||a.ex.label.localeCompare(b.ex.label));
+  const filter=document.getElementById("existing-exam-filter");
+  const previous=filter.value;
+  const labels=[...new Set(allRows.map(({ex})=>ex.label))].sort((a,b)=>a.localeCompare(b,"zh-Hant"));
+  filter.replaceChildren(new Option("全部行程",""),...labels.map(label=>new Option(label,label)));
+  filter.value=labels.includes(previous)?previous:"";
+  const rows=allRows.filter(({ex})=>!filter.value||ex.label===filter.value);
   const form=document.getElementById("form-exam-status-batch");
-  document.getElementById("existing-exam-month").textContent=`${month}｜${rows.length} 筆行程`;
+  document.getElementById("existing-exam-month").textContent=filter.value? `${month}｜${rows.length} / ${allRows.length} 筆行程`:`${month}｜${rows.length} 筆行程`;
   document.getElementById("existing-exam-checklist").innerHTML=rows.length?rows.map(({t,key,ex})=>`
     <label class="flex items-start gap-2 rounded-lg border border-[#E5E0D6] bg-white p-2.5 text-xs cursor-pointer">
       <input type="checkbox" data-existing-exam="${escapeHTML(t.id)}" data-event-key="${escapeHTML(key)}" class="mt-0.5 accent-[#7A5438]">
@@ -2144,12 +2150,7 @@ function openExamEditModal(traineeId = '', examKey = '', selectedDate = '') {
       openModal('modal-exam-edit');
     }
 
-    function setBatchExamStatus(completed) {
-      const button = document.getElementById('btn-batch-status');
-      button.setAttribute('aria-checked', String(completed));
-      button.textContent = completed ? '已完成' : '已排定';
-      button.classList.toggle('bg-[#EEF3EF]', completed);
-    }
+    
 
     function openBatchExamModal() {
   if (!isAdminLike()) return;
@@ -2158,7 +2159,6 @@ function openExamEditModal(traineeId = '', examKey = '', selectedDate = '') {
   renderExistingExamBatch();
       const form = document.getElementById('form-exam-batch');
       form.reset();
-      setBatchExamStatus(false);
       const activeTrainees = appState.trainees.filter(t => !isHistoryTraineeStatus(t.status));
       document.getElementById('batch-trainees-checklist').innerHTML = activeTrainees.map(t => `
         <label class="inline-flex items-center gap-1.5 text-xs text-[#2D2620] cursor-pointer">
@@ -2763,6 +2763,7 @@ function openExamEditModal(traineeId = '', examKey = '', selectedDate = '') {
       });
 
       document.getElementById('btn-open-schedule-exam').addEventListener('click', openBatchExamModal);
+  document.getElementById("existing-exam-filter").addEventListener("change",()=>renderExistingExamBatch(true));
   for (const [id,checked] of [["btn-existing-exam-all",true],["btn-existing-exam-clear",false]]) {
     document.getElementById(id).addEventListener("click",()=>document.querySelectorAll("#existing-exam-checklist input").forEach(c=>{c.checked=checked;}));
   }
@@ -2847,9 +2848,6 @@ function openExamEditModal(traineeId = '', examKey = '', selectedDate = '') {
       document.getElementById('btn-batch-clear-all').addEventListener('click', () => {
         document.querySelectorAll('#batch-trainees-checklist input[type="checkbox"]').forEach(c => { c.checked = false; });
       });
-      document.getElementById('btn-batch-status').addEventListener('click', e => {
-        setBatchExamStatus(e.currentTarget.getAttribute('aria-checked') !== 'true');
-      });
       document.getElementById('form-exam-batch').addEventListener('submit', async e => {
         e.preventDefault();
         if (!isAdminLike()) return;
@@ -2887,7 +2885,7 @@ function openExamEditModal(traineeId = '', examKey = '', selectedDate = '') {
             tr.exams[saveKey] = {
               label, date: dateVal,
               note: batchNote || tr.exams[saveKey]?.note || '',
-              completed: document.getElementById('btn-batch-status').getAttribute('aria-checked') === 'true'
+              completed: Boolean(tr.exams[saveKey]?.completed)
             };
             appliedCount++;
           });
