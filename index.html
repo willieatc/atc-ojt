@@ -716,6 +716,12 @@ https://github.com/nodeca/pako/blob/main/LICENSE
               <label for="cf-week" class="block text-xs font-medium text-[#5C534A] mb-1">訓練週數</label>
               <input id="cf-week" type="number" min="1" required class="w-full px-3 py-2 text-sm rounded-xl border border-[#D8D1C5] bg-white tabular-nums" />
             </div>
+            <div class="sm:col-span-2 min-w-0">
+              <label for="cf-assignment-week" class="block text-xs font-medium text-[#5C534A] mb-1">依指派日期選擇週次</label>
+              <select id="cf-assignment-week" class="w-full min-w-0 px-3 py-2 text-sm rounded-xl border border-[#D8D1C5] bg-white tabular-nums">
+                <option value="">請選擇指派週次</option>
+              </select>
+            </div>
             <div>
               <label for="cf-date-start" class="block text-xs font-medium text-[#5C534A] mb-1">訓練開始日期</label>
               <input id="cf-date-start" type="date" required class="w-full px-3 py-2 text-sm rounded-xl border border-[#D8D1C5] bg-white" />
@@ -24317,6 +24323,40 @@ function updateCounselingHoursPreview(weeklyOverride) {
   hint.classList.remove("hidden");
   hint.textContent = `${trainingRoundLabel(candidate.trainingType, candidate.trainingRound)}\u30FB\u4E0A\u9031\u7D2F\u8A08 ${prevHours}h \uFF0B \u672C\u9031\u65B0\u589E ${periodHours}h\uFF08${matched.length} \u73ED\uFF09\uFF1D \u7D2F\u8A08 ${hoursField.value}h` + (dated.length === matched.length ? "" : `\uFF08\u5DF2\u7565\u904E\u5176\u4ED6\u7D00\u9304\u65E5\u671F\u5167\u7684 ${dated.length - matched.length} \u73ED\uFF09`);
 }
+function updateCounselingAssignmentWeeks() {
+  const draft = counselingDraft;
+  const trainee = appState.trainees.find((item) => item.id === draft?.traineeId);
+  const initials = document.getElementById("cf-instructor-initials").value.trim().toUpperCase();
+  const instructor = appState.instructors.find((item) => item.initials === initials);
+  const assignment = trainee?.assignments?.find((item) => item.instructorId === instructor?.id);
+  const periods = assignment?.periods?.length ? assignment.periods : assignment ? [assignment] : [];
+  const ranges = /* @__PURE__ */ new Set();
+  const day = 864e5;
+  for (const { startDate, endDate } of periods) {
+    if (!startDate || !endDate || !validTrainingPeriod(startDate, endDate)) continue;
+    const end = Date.parse(endDate);
+    for (let start = Date.parse(startDate); start <= end; ) {
+      const first = new Date(start);
+      const remainingDays = (7 - first.getUTCDay()) % 7;
+      const last = Math.min(start + remainingDays * day, end);
+      ranges.add(`${first.toISOString().slice(0, 10)}|${new Date(last).toISOString().slice(0, 10)}`);
+      start = last + day;
+    }
+  }
+  const select = document.getElementById("cf-assignment-week");
+  const prompt = ranges.size ? "\u8ACB\u9078\u64C7\u6307\u6D3E\u9031\u6B21" : initials ? "\u7121\u6307\u6D3E\u9031\u6B21\uFF0C\u53EF\u624B\u52D5\u8F38\u5165\u65E5\u671F" : "\u8F38\u5165\u6559\u5B98\u4EE3\u5B57\u4EE5\u8F09\u5165\u9031\u6B21";
+  const options = [...ranges].sort().map((value) => new Option(value.replace("|", " \uFF5E "), value));
+  select.replaceChildren(new Option(prompt, ""), ...options);
+  syncCounselingAssignmentWeek();
+}
+function syncCounselingAssignmentWeek() {
+  const start = document.getElementById("cf-date-start");
+  const end = document.getElementById("cf-date-end");
+  const select = document.getElementById("cf-assignment-week");
+  const value = `${start.value}|${end.value}`;
+  select.value = [...select.options].some((option) => option.value === value) ? value : "";
+  end.setCustomValidity(start.value && end.value && end.value < start.value ? "\u7D50\u675F\u65E5\u671F\u4E0D\u5F97\u65E9\u65BC\u958B\u59CB\u65E5\u671F\u3002" : "");
+}
 function updateCounselingHeaderInstructor() {
   const initials = document.getElementById("cf-instructor-initials").value.trim().toUpperCase();
   const headerInstructor = document.getElementById("cf-header-instructor");
@@ -24411,6 +24451,7 @@ function applyDraft(snapshot) {
   })));
   document.getElementById("cf-schedule-hours-hint").classList.add("hidden");
   updateCounselingHeaderInstructor();
+  updateCounselingAssignmentWeeks();
 }
 async function loadCounselingDraft(draft) {
   const form = document.getElementById("form-counseling");
@@ -24561,8 +24602,8 @@ function openCounselingFormModal(traineeId, recordId = "") {
     );
     document.getElementById("cf-exam-year").value = tr.examYear || "114";
     document.getElementById("cf-week").value = nextWeek;
-    document.getElementById("cf-date-start").value = "2026-12-15";
-    document.getElementById("cf-date-end").value = "2026-12-21";
+    document.getElementById("cf-date-start").value = "";
+    document.getElementById("cf-date-end").value = "";
     document.getElementById("cf-position").value = "LC/GC/CD";
     document.getElementById("cf-traffic").value = "\u4E2D";
     document.getElementById("cf-instructor-initials").value = isInstructor() || hasActiveInstructorProfile ? loginInitials : "";
@@ -24572,6 +24613,7 @@ function openCounselingFormModal(traineeId, recordId = "") {
     updateCounselingHoursPreview();
   }
   updateCounselingHeaderInstructor();
+  updateCounselingAssignmentWeeks();
   openModal("modal-counseling-form");
   if (recordId) counselingDraft.base = JSON.stringify(snapshotCounselingForm());
   void loadCounselingDraft(counselingDraft);
@@ -25662,13 +25704,32 @@ function bindAllEvents() {
   document.getElementById("cf-training-type").addEventListener("change", () => updateCounselingPlacement(true));
   document.getElementById("cf-training-round").addEventListener("change", () => updateCounselingPlacement(false));
   document.getElementById("cf-week").addEventListener("change", updateCounselingHoursPreview);
-  document.getElementById("cf-date-start").addEventListener("change", updateCounselingHoursPreview);
-  document.getElementById("cf-date-end").addEventListener("change", updateCounselingHoursPreview);
+  for (const id of ["cf-date-start", "cf-date-end"]) {
+    const field = document.getElementById(id);
+    field.addEventListener("input", syncCounselingAssignmentWeek);
+    field.addEventListener("change", () => {
+      syncCounselingAssignmentWeek();
+      updateCounselingHoursPreview();
+    });
+  }
+  document.getElementById("cf-assignment-week").addEventListener("change", (event) => {
+    if (!event.target.value) return;
+    const [start, end] = event.target.value.split("|");
+    document.getElementById("cf-date-start").value = start;
+    document.getElementById("cf-date-end").value = end;
+    syncCounselingAssignmentWeek();
+    updateCounselingHoursPreview();
+  });
   document.getElementById("btn-cf-recalc-hours").addEventListener("click", () => {
     updateCounselingHoursPreview();
     scheduleCounselingDraft();
   });
-  document.getElementById("cf-instructor-initials").addEventListener("input", updateCounselingHeaderInstructor);
+  for (const eventType of ["input", "change"]) {
+    document.getElementById("cf-instructor-initials").addEventListener(eventType, () => {
+      updateCounselingHeaderInstructor();
+      updateCounselingAssignmentWeeks();
+    });
+  }
   document.querySelectorAll("[data-counseling-scroll]").forEach((button) => {
     button.addEventListener("click", () => {
       const scrollArea = document.getElementById(button.getAttribute("aria-controls"));

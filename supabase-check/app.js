@@ -1646,6 +1646,43 @@ const backend = createOjtBackend(createClient, projectConfig);
         + (dated.length === matched.length ? '' : `（已略過其他紀錄日期內的 ${dated.length - matched.length} 班）`);
     }
 
+    function updateCounselingAssignmentWeeks() {
+      const draft = counselingDraft;
+      const trainee = appState.trainees.find(item => item.id === draft?.traineeId);
+      const initials = document.getElementById('cf-instructor-initials').value.trim().toUpperCase();
+      const instructor = appState.instructors.find(item => item.initials === initials);
+      const assignment = trainee?.assignments?.find(item => item.instructorId === instructor?.id);
+      const periods = assignment?.periods?.length ? assignment.periods : assignment ? [assignment] : [];
+      const ranges = new Set();
+      const day = 86400000;
+      for (const { startDate, endDate } of periods) {
+        if (!startDate || !endDate || !validTrainingPeriod(startDate, endDate)) continue;
+        const end = Date.parse(endDate);
+        for (let start = Date.parse(startDate); start <= end;) {
+          const first = new Date(start);
+          const remainingDays = (7 - first.getUTCDay()) % 7;
+          const last = Math.min(start + remainingDays * day, end);
+          ranges.add(`${first.toISOString().slice(0, 10)}|${new Date(last).toISOString().slice(0, 10)}`);
+          start = last + day;
+        }
+      }
+
+      const select = document.getElementById('cf-assignment-week');
+      const prompt = ranges.size ? '請選擇指派週次' : initials ? '無指派週次，可手動輸入日期' : '輸入教官代字以載入週次';
+      const options = [...ranges].sort().map(value => new Option(value.replace('|', ' ～ '), value));
+      select.replaceChildren(new Option(prompt, ''), ...options);
+      syncCounselingAssignmentWeek();
+    }
+
+    function syncCounselingAssignmentWeek() {
+      const start = document.getElementById('cf-date-start');
+      const end = document.getElementById('cf-date-end');
+      const select = document.getElementById('cf-assignment-week');
+      const value = `${start.value}|${end.value}`;
+      select.value = [...select.options].some(option => option.value === value) ? value : '';
+      end.setCustomValidity(start.value && end.value && end.value < start.value ? '結束日期不得早於開始日期。' : '');
+    }
+
     function updateCounselingHeaderInstructor() {
       const initials = document.getElementById('cf-instructor-initials').value.trim().toUpperCase();
       const headerInstructor = document.getElementById('cf-header-instructor');
@@ -1736,6 +1773,7 @@ const backend = createOjtBackend(createClient, projectConfig);
       })));
       document.getElementById('cf-schedule-hours-hint').classList.add('hidden');
       updateCounselingHeaderInstructor();
+      updateCounselingAssignmentWeeks();
     }
 
     async function loadCounselingDraft(draft) {
@@ -1885,8 +1923,8 @@ const backend = createOjtBackend(createClient, projectConfig);
         );
         document.getElementById('cf-exam-year').value = tr.examYear || '114';
         document.getElementById('cf-week').value = nextWeek;
-        document.getElementById('cf-date-start').value = '2026-12-15';
-        document.getElementById('cf-date-end').value = '2026-12-21';
+        document.getElementById('cf-date-start').value = '';
+        document.getElementById('cf-date-end').value = '';
         document.getElementById('cf-position').value = 'LC/GC/CD';
         document.getElementById('cf-traffic').value = '中';
         document.getElementById('cf-instructor-initials').value = isInstructor() || hasActiveInstructorProfile ? loginInitials : '';
@@ -1896,6 +1934,7 @@ const backend = createOjtBackend(createClient, projectConfig);
         updateCounselingHoursPreview();
       }
       updateCounselingHeaderInstructor();
+      updateCounselingAssignmentWeeks();
       openModal('modal-counseling-form');
       if (recordId) counselingDraft.base = JSON.stringify(snapshotCounselingForm());
       void loadCounselingDraft(counselingDraft);
@@ -3058,13 +3097,32 @@ const backend = createOjtBackend(createClient, projectConfig);
       document.getElementById('cf-training-type').addEventListener('change', () => updateCounselingPlacement(true));
       document.getElementById('cf-training-round').addEventListener('change', () => updateCounselingPlacement(false));
       document.getElementById('cf-week').addEventListener('change', updateCounselingHoursPreview);
-      document.getElementById('cf-date-start').addEventListener('change', updateCounselingHoursPreview);
-      document.getElementById('cf-date-end').addEventListener('change', updateCounselingHoursPreview);
+      for (const id of ['cf-date-start', 'cf-date-end']) {
+        const field = document.getElementById(id);
+        field.addEventListener('input', syncCounselingAssignmentWeek);
+        field.addEventListener('change', () => {
+          syncCounselingAssignmentWeek();
+          updateCounselingHoursPreview();
+        });
+      }
+      document.getElementById('cf-assignment-week').addEventListener('change', event => {
+        if (!event.target.value) return;
+        const [start, end] = event.target.value.split('|');
+        document.getElementById('cf-date-start').value = start;
+        document.getElementById('cf-date-end').value = end;
+        syncCounselingAssignmentWeek();
+        updateCounselingHoursPreview();
+      });
       document.getElementById('btn-cf-recalc-hours').addEventListener('click', () => {
         updateCounselingHoursPreview();
         scheduleCounselingDraft();
       });
-      document.getElementById('cf-instructor-initials').addEventListener('input', updateCounselingHeaderInstructor);
+      for (const eventType of ['input', 'change']) {
+        document.getElementById('cf-instructor-initials').addEventListener(eventType, () => {
+          updateCounselingHeaderInstructor();
+          updateCounselingAssignmentWeeks();
+        });
+      }
 
       document.querySelectorAll('[data-counseling-scroll]').forEach(button => {
         button.addEventListener('click', () => {
