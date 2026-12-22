@@ -23268,8 +23268,10 @@ function calendarShiftGroup(code) {
     function calendarShiftStyle(code) {
       const group = calendarShiftGroup(code);
       return group === 0
-        ? "background-color:#FFF5D9;border-color:#E2CB88;color:#725410"
-        : "background-color:#EFF4F7;border-color:#CCD7DF;color:#344F63";
+        ? "background-color:#DDEEFF;border-color:#9ABFE5;color:#235481"
+        : group === 1
+          ? "background-color:#EDE5F7;border-color:#BDA9D9;color:#563D79"
+          : "background-color:#EFF4F7;border-color:#CCD7DF;color:#344F63";
     }
 
     function renderMergedCalendar() {
