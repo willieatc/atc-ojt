@@ -344,6 +344,10 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 
       <!-- 主內容工作區 -->
       <main class="flex-1 min-w-0 p-4 sm:p-6 lg:p-8">
+        <div class="mb-3 flex flex-wrap items-center justify-end gap-2 text-[11px] text-[#5C534A]">
+          <span id="cloud-read-time" role="status" aria-live="polite">最後讀取：尚未同步</span>
+          <button type="button" id="btn-refresh-cloud" class="px-3 py-1.5 rounded-lg border border-[#D8D1C5] bg-white hover:bg-[#F3EFE7] font-semibold">重新整理資料</button>
+        </div>
 
         <!-- 訓練期程月曆分頁 -->
         <section id="tab-calendar" aria-labelledby="ui-calendar-title" class="hidden bg-[#FDFCF9] rounded-2xl border border-[#DFD9CE] overflow-hidden">
@@ -773,11 +777,11 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 
         <div class="space-y-3">
           <div>
-            <label for="cf-summary" class="block text-xs font-medium text-[#5C534A] mb-1">綜合考評 Written Comments</label>
+            <label for="cf-summary" class="block text-xs font-medium text-[#5C534A] mb-1">綜合考評 WRITTEN COMMENTS</label>
             <textarea id="cf-summary" rows="3" required class="w-full px-3 py-2 text-sm rounded-xl border border-[#D8D1C5] bg-white"></textarea>
           </div>
           <div>
-            <label for="cf-course-content" class="block text-xs font-medium text-[#5C534A] mb-1">授課內容簡介，受訓人員討論綱要 Classroom Instruction, Briefing Material and Discussion of Student’s Performance</label>
+            <label for="cf-course-content" class="block text-xs font-medium text-[#5C534A] mb-1">授課內容簡介，受訓人員討論綱要 CLASSROOM INSTRUCTION, BRIEFING MATERIAL AND DISCUSSION OF STUDENT’S PERFORMANCE</label>
             <textarea id="cf-course-content" rows="3" required class="w-full px-3 py-2 text-sm rounded-xl border border-[#D8D1C5] bg-white"></textarea>
           </div>
         </div>
@@ -23199,11 +23203,27 @@ var pendingDeleteTarget = null;
 var pendingHistoricalTraineeStatus = null;
 var parsedScheduleBuffer = [];
 var currentViewingRecordCtx = { traineeId: "", recordId: "" };
+function taipeiDateISO(date = new Date()) {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(date);
+  const get = type => parts.find(part => part.type === type).value;
+  return get("year") + "-" + get("month") + "-" + get("day");
+}
+function markCloudRead() {
+  document.getElementById("cloud-read-time").textContent = "最後讀取：" + new Intl.DateTimeFormat("zh-TW", {
+    timeZone: "Asia/Taipei", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false
+  }).format(new Date());
+}
+function traineeHasFormalRecords(trainee) {
+  return Boolean(trainee?.counselingRecords?.length);
+}
+function shiftPositionOptions(position) {
+  return ["CD", "GC", "LC"].map(value => '<option value="' + value + '"' + (value === position ? " selected" : "") + ">" + value + "</option>").join("");
+}
 var uiState = {
   activeTab: "trainees",
   userSort: { key: "", direction: 1 },
-  calendarYear: 2026,
-  calendarMonth: 11,
+  calendarYear: Number(taipeiDateISO().slice(0, 4)),
+  calendarMonth: Number(taipeiDateISO().slice(5, 7)) - 1,
   calendarCollapsed: false,
   showExamLayer: true,
   showShiftLayer: true,
@@ -23255,7 +23275,7 @@ function renderMergedCalendar() {
   const firstDay = (new Date(year, month, 1).getDay() + 6) % 7;
   const daysInMonth = new Date(year, month + 1, 0).getDate();
   const weekdays = ["\u4E00", "\u4E8C", "\u4E09", "\u56DB", "\u4E94", "\u516D", "\u65E5"];
-  const todayIso = "2026-12-16";
+  const todayIso = taipeiDateISO();
   const canEdit = isAdminLike();
   let cells = weekdays.map(
     (w, idx) => `<div class="text-center text-[11px] font-semibold ${idx >= 5 ? "text-[#8C5A3C]" : "text-[#7B7166]"} py-1">${w}</div>`
@@ -24077,7 +24097,7 @@ function buildCounselingWordHTML(tr, rec) {
             </tr>
             <tr>
               <td colspan="7" style="border:1pt solid #000;padding:6pt;vertical-align:top;font-size:11pt;line-height:1.45;">
-                <div style="font-weight:bold;margin-bottom:45pt;">\u53D7\u8A13\u4EBA\u54E1\u610F\u898B STUDENTS COMMENTS</div>
+                <div style="font-weight:bold;margin-bottom:45pt;">\u53D7\u8A13\u4EBA\u54E1\u610F\u898B STUDENT'S COMMENTS</div>
                 <table style="width:100%;border-collapse:collapse;font-size:11pt;">
                   <tr>
                     <td style="width:50%;vertical-align:top;padding-bottom:28pt;">\u53D7\u8A13\u4EBA\u54E1\u7C3D\u540D Signature of Student</td>
@@ -24762,7 +24782,7 @@ function openExamEditModal(traineeId = "", examKey = "", selectedDate = "") {
       document.getElementById("ee-custom-label-wrap").classList.remove("hidden");
       document.getElementById("ee-custom-label").value = existingExam.label;
     }
-    document.getElementById("ee-date").value = existingExam.date || "2026-12-20";
+    document.getElementById("ee-date").value = existingExam.date || taipeiDateISO();
     setExamStatusPill(Boolean(existingExam.completed));
     document.getElementById("btn-ee-delete").classList.remove("hidden");
   } else {
@@ -24837,8 +24857,9 @@ function renderSettingsModalFields() {
   const shifts = appState.settings?.shiftHours || DEFAULT_SHIFT_HOURS;
   document.getElementById("set-shift-hours-list").innerHTML = shifts.map((s, idx) => `
         <div class="grid grid-cols-12 gap-2 items-center" data-shift-row="${idx}">
-          <input type="text" data-shift-code value="${escapeHTML(s.code)}" class="col-span-6 px-2.5 py-1 text-xs font-mono uppercase rounded-lg border border-[#D8D1C5] bg-white" />
-          <input type="number" step="0.5" min="0" data-shift-hours value="${s.hours}" class="col-span-5 px-2.5 py-1 text-xs font-mono rounded-lg border border-[#D8D1C5] bg-white" />
+          <input type="text" data-shift-code value="${escapeHTML(s.code)}" class="col-span-4 px-2.5 py-1 text-xs font-mono uppercase rounded-lg border border-[#D8D1C5] bg-white" />
+          <select data-shift-position aria-label="班別席位" class="col-span-3 px-1 py-1 text-xs rounded-lg border border-[#D8D1C5] bg-white">${shiftPositionOptions(s.position || DEFAULT_SHIFT_HOURS.find(item => item.code === s.code)?.position || "LC")}</select>
+          <input type="number" step="0.5" min="0" data-shift-hours value="${s.hours}" class="col-span-4 px-2.5 py-1 text-xs font-mono rounded-lg border border-[#D8D1C5] bg-white" />
           <button type="button" data-remove-shift-row="${idx}" class="col-span-1 text-xs text-[#8C372C] hover:underline">\u2715</button>
         </div>`).join("");
 }
@@ -25063,6 +25084,7 @@ function bindAllEvents() {
   async function completeLogin(user) {
     appState = await backend.readState(user, defaultSettings);
     committedState = structuredClone(appState);
+        markCloudRead();
     currentUser = user;
     refreshAllViews();
     showToast(isAdministrator() ? "\u6B61\u8FCE\u56DE\u4F86\uFF0C\u7BA1\u7406\u8005" : `\u6B61\u8FCE\u56DE\u4F86\uFF0C${user.initials} ${user.name}`, "success");
@@ -25163,10 +25185,41 @@ function bindAllEvents() {
       authenticating = false;
     }
   });
+  document.getElementById("btn-refresh-cloud").addEventListener("click", async () => {
+    if (!currentUser || saving || authenticating) return;
+    if (document.querySelector('[role="dialog"]:not(.hidden)') || counselingDraft) {
+      showToast("請先儲存或關閉目前表單，再重新整理資料。", "info");
+      return;
+    }
+    authenticating = true;
+    const button = document.getElementById("btn-refresh-cloud");
+    button.disabled = true;
+    try {
+      const verified = await backend.restoreSession();
+      if (!verified || !verified.passwordChanged || verified.id !== currentUser.id || verified.role !== currentUser.role) {
+        location.reload();
+        return;
+      }
+      const latest = await backend.readState(verified, defaultSettings);
+      currentUser = verified;
+      appState = latest;
+      committedState = structuredClone(latest);
+      uiState.historyUnlocked = false;
+      markCloudRead();
+      refreshAllViews();
+      showToast("已重新讀取雲端資料。", "success");
+    } catch (error) {
+      showToast(error.message || "重新整理失敗，請稍後再試。", "error");
+    } finally {
+      button.disabled = false;
+      authenticating = false;
+    }
+  });
   document.getElementById("btn-logout").addEventListener("click", async () => {
     if (!await closeCounselingDraft()) return;
     currentUser = null;
-    appState = emptyState();
+        document.getElementById("cloud-read-time").textContent = "最後讀取：尚未同步";
+        appState = emptyState();
     committedState = structuredClone(appState);
     authenticating = true;
     const logout = backend.signOut().catch(() => {
@@ -25539,7 +25592,7 @@ function bindAllEvents() {
     });
   });
   document.getElementById("btn-parse-schedule").addEventListener("click", () => {
-    const ym = document.getElementById("si-year-month").value || "2026-12";
+    const ym = document.getElementById("si-year-month").value || taipeiDateISO().slice(0, 7);
     const raw = document.getElementById("si-paste-area").value;
     parsedScheduleBuffer = parseScheduleText(raw, ym);
     const box = document.getElementById("si-preview-box");
@@ -26161,6 +26214,7 @@ function bindAllEvents() {
   async function reloadAccountTable() {
     appState = await backend.readState(currentUser, defaultSettings);
     committedState = structuredClone(appState);
+        markCloudRead();
     refreshAllViews();
   }
   function openUserForm(user) {
@@ -26235,8 +26289,9 @@ function bindAllEvents() {
     row.className = "grid grid-cols-12 gap-2 items-center";
     row.dataset.shiftRow = String(idx);
     row.innerHTML = `
-          <input type="text" data-shift-code placeholder="TT10" class="col-span-6 px-2.5 py-1 text-xs font-mono uppercase rounded-lg border border-[#D8D1C5] bg-white" />
-          <input type="number" step="0.5" min="0" data-shift-hours value="7.0" class="col-span-5 px-2.5 py-1 text-xs font-mono rounded-lg border border-[#D8D1C5] bg-white" />
+          <input type="text" data-shift-code placeholder="TT10" class="col-span-4 px-2.5 py-1 text-xs font-mono uppercase rounded-lg border border-[#D8D1C5] bg-white" />
+          <select data-shift-position aria-label="班別席位" class="col-span-3 px-1 py-1 text-xs rounded-lg border border-[#D8D1C5] bg-white">${shiftPositionOptions("LC")}</select>
+          <input type="number" step="0.5" min="0" data-shift-hours value="7.0" class="col-span-4 px-2.5 py-1 text-xs font-mono rounded-lg border border-[#D8D1C5] bg-white" />
           <button type="button" data-remove-shift-row="${idx}" class="col-span-1 text-xs text-[#8C372C] hover:underline">\u2715</button>`;
     list.appendChild(row);
   });
@@ -26284,7 +26339,7 @@ function bindAllEvents() {
     document.querySelectorAll("#set-shift-hours-list [data-shift-row]").forEach((row) => {
       const code = row.querySelector("[data-shift-code]")?.value.trim().toUpperCase();
       const hours = Number(row.querySelector("[data-shift-hours]")?.value) || 0;
-      if (code) shiftHours.push({ code, position: "LC", hours });
+      if (code) shiftHours.push({ code, position: row.querySelector("[data-shift-position]").value, hours });
     });
     if (shiftHours.length) appState.settings.shiftHours = shiftHours;
     if (!await saveState()) return;
@@ -26611,6 +26666,7 @@ function bindAllEvents() {
       try {
         appState = await backend.readState(currentUser, defaultSettings);
         committedState = structuredClone(appState);
+        markCloudRead();
         refreshAllViews();
         showToast("\u8A13\u7DF4\u8CC7\u6599\u5DF2\u9084\u539F\u3002", "success");
       } catch {
@@ -26625,6 +26681,10 @@ function bindAllEvents() {
     }
   });
   function confirmDeletion(target, title, summary) {
+        if (target.type === "trainee" && traineeHasFormalRecords(appState.trainees.find(t => t.id === target.id))) {
+          showToast("已有正式輔導紀錄，不能移除名冊。請使用結訓或退訓歸檔。", "error");
+          return;
+        }
     pendingDeleteTarget = target;
     const account = target.type === "user";
     document.getElementById("dc-title").textContent = title;
@@ -26652,19 +26712,25 @@ function bindAllEvents() {
       return;
     }
     if (pendingDeleteTarget.type === "trainee") {
+        if (traineeHasFormalRecords(appState.trainees.find(t => t.id === pendingDeleteTarget.id))) {
+          showToast("已有正式輔導紀錄，不能移除名冊。請使用結訓或退訓歸檔。", "error");
+          closeModal("modal-delete-confirm");
+          return;
+        }
       appState.trainees = appState.trainees.filter((t) => t.id !== pendingDeleteTarget.id);
-      showToast("\u5DF2\u5F9E\u5B78\u54E1\u540D\u518A\u79FB\u9664\uFF08\u7CFB\u7D71\u5E33\u865F\u8207\u6B0A\u9650\u4ECD\u4FDD\u7559\uFF09", "info");
+
     } else if (pendingDeleteTarget.type === "instructor") {
       appState.instructors = appState.instructors.filter((i) => i.id !== pendingDeleteTarget.id);
       appState.trainees.forEach((tr) => {
         tr.assignments = (tr.assignments || []).filter((a) => a.instructorId !== pendingDeleteTarget.id);
       });
-      showToast("\u5DF2\u5F9E\u6559\u5B98\u540D\u518A\u79FB\u9664\uFF08\u7CFB\u7D71\u5E33\u865F\u8207\u6B0A\u9650\u4ECD\u4FDD\u7559\uFF09", "info");
+
     }
     pendingDeleteTarget = null;
     if (!await saveState()) return;
     closeModal("modal-delete-confirm");
     refreshAllViews();
+      showToast("名冊已移除。", "success");
   });
   document.addEventListener("click", async (e) => {
     const delTraineeBtn = e.target.closest("[data-delete-trainee]");

@@ -301,11 +301,27 @@ const backend = createOjtBackend(createClient, projectConfig);
     let parsedScheduleBuffer = [];
     let currentViewingRecordCtx = { traineeId: '', recordId: '' };
 
-    const uiState = {
+    function taipeiDateISO(date = new Date()) {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(date);
+  const get = type => parts.find(part => part.type === type).value;
+  return get("year") + "-" + get("month") + "-" + get("day");
+}
+function markCloudRead() {
+  document.getElementById("cloud-read-time").textContent = "最後讀取：" + new Intl.DateTimeFormat("zh-TW", {
+    timeZone: "Asia/Taipei", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false
+  }).format(new Date());
+}
+function traineeHasFormalRecords(trainee) {
+  return Boolean(trainee?.counselingRecords?.length);
+}
+function shiftPositionOptions(position) {
+  return ["CD", "GC", "LC"].map(value => '<option value="' + value + '"' + (value === position ? " selected" : "") + ">" + value + "</option>").join("");
+}
+const uiState = {
       activeTab: 'trainees',
       userSort: { key: '', direction: 1 },
-      calendarYear: 2026,
-      calendarMonth: 11,
+      calendarYear: Number(taipeiDateISO().slice(0, 4)),
+      calendarMonth: Number(taipeiDateISO().slice(5, 7)) - 1,
       calendarCollapsed: false,
       showExamLayer: true,
       showShiftLayer: true,
@@ -364,7 +380,7 @@ const backend = createOjtBackend(createClient, projectConfig);
       const firstDay = (new Date(year, month, 1).getDay() + 6) % 7;
       const daysInMonth = new Date(year, month + 1, 0).getDate();
       const weekdays = ['一', '二', '三', '四', '五', '六', '日'];
-      const todayIso = '2026-12-16';
+      const todayIso = taipeiDateISO();
       const canEdit = isAdminLike();
 
       let cells = weekdays.map((w, idx) =>
@@ -1319,7 +1335,7 @@ const backend = createOjtBackend(createClient, projectConfig);
             </tr>
             <tr>
               <td colspan="7" style="border:1pt solid #000;padding:6pt;vertical-align:top;font-size:11pt;line-height:1.45;">
-                <div style="font-weight:bold;margin-bottom:45pt;">受訓人員意見 STUDENTS COMMENTS</div>
+                <div style="font-weight:bold;margin-bottom:45pt;">受訓人員意見 STUDENT'S COMMENTS</div>
                 <table style="width:100%;border-collapse:collapse;font-size:11pt;">
                   <tr>
                     <td style="width:50%;vertical-align:top;padding-bottom:28pt;">受訓人員簽名 Signature of Student</td>
@@ -2039,7 +2055,7 @@ const backend = createOjtBackend(createClient, projectConfig);
           document.getElementById('ee-custom-label-wrap').classList.remove('hidden');
           document.getElementById('ee-custom-label').value = existingExam.label;
         }
-        document.getElementById('ee-date').value = existingExam.date || '2026-12-20';
+        document.getElementById('ee-date').value = existingExam.date || taipeiDateISO();
         setExamStatusPill(Boolean(existingExam.completed));
         document.getElementById('btn-ee-delete').classList.remove('hidden');
       } else {
@@ -2122,8 +2138,9 @@ const backend = createOjtBackend(createClient, projectConfig);
       const shifts = appState.settings?.shiftHours || DEFAULT_SHIFT_HOURS;
       document.getElementById('set-shift-hours-list').innerHTML = shifts.map((s, idx) => `
         <div class="grid grid-cols-12 gap-2 items-center" data-shift-row="${idx}">
-          <input type="text" data-shift-code value="${escapeHTML(s.code)}" class="col-span-6 px-2.5 py-1 text-xs font-mono uppercase rounded-lg border border-[#D8D1C5] bg-white" />
-          <input type="number" step="0.5" min="0" data-shift-hours value="${s.hours}" class="col-span-5 px-2.5 py-1 text-xs font-mono rounded-lg border border-[#D8D1C5] bg-white" />
+          <input type="text" data-shift-code value="${escapeHTML(s.code)}" class="col-span-4 px-2.5 py-1 text-xs font-mono uppercase rounded-lg border border-[#D8D1C5] bg-white" />
+          <select data-shift-position aria-label="班別席位" class="col-span-3 px-1 py-1 text-xs rounded-lg border border-[#D8D1C5] bg-white">${shiftPositionOptions(s.position || DEFAULT_SHIFT_HOURS.find(item => item.code === s.code)?.position || "LC")}</select>
+          <input type="number" step="0.5" min="0" data-shift-hours value="${s.hours}" class="col-span-4 px-2.5 py-1 text-xs font-mono rounded-lg border border-[#D8D1C5] bg-white" />
           <button type="button" data-remove-shift-row="${idx}" class="col-span-1 text-xs text-[#8C372C] hover:underline">✕</button>
         </div>`).join('');
     }
@@ -2362,6 +2379,7 @@ const backend = createOjtBackend(createClient, projectConfig);
       async function completeLogin(user) {
         appState = await backend.readState(user, defaultSettings);
         committedState = structuredClone(appState);
+        markCloudRead();
         currentUser = user;
         refreshAllViews();
         showToast(isAdministrator() ? '歡迎回來，管理者' : `歡迎回來，${user.initials} ${user.name}`, 'success');
@@ -2467,9 +2485,40 @@ const backend = createOjtBackend(createClient, projectConfig);
         }
       });
 
-      document.getElementById('btn-logout').addEventListener('click', async () => {
+      document.getElementById("btn-refresh-cloud").addEventListener("click", async () => {
+    if (!currentUser || saving || authenticating) return;
+    if (document.querySelector('[role="dialog"]:not(.hidden)') || counselingDraft) {
+      showToast("請先儲存或關閉目前表單，再重新整理資料。", "info");
+      return;
+    }
+    authenticating = true;
+    const button = document.getElementById("btn-refresh-cloud");
+    button.disabled = true;
+    try {
+      const verified = await backend.restoreSession();
+      if (!verified || !verified.passwordChanged || verified.id !== currentUser.id || verified.role !== currentUser.role) {
+        location.reload();
+        return;
+      }
+      const latest = await backend.readState(verified, defaultSettings);
+      currentUser = verified;
+      appState = latest;
+      committedState = structuredClone(latest);
+      uiState.historyUnlocked = false;
+      markCloudRead();
+      refreshAllViews();
+      showToast("已重新讀取雲端資料。", "success");
+    } catch (error) {
+      showToast(error.message || "重新整理失敗，請稍後再試。", "error");
+    } finally {
+      button.disabled = false;
+      authenticating = false;
+    }
+  });
+  document.getElementById('btn-logout').addEventListener('click', async () => {
         if (!await closeCounselingDraft()) return;
         currentUser = null;
+        document.getElementById("cloud-read-time").textContent = "最後讀取：尚未同步";
         appState = emptyState();
         committedState = structuredClone(appState);
         authenticating = true;
@@ -2866,7 +2915,7 @@ const backend = createOjtBackend(createClient, projectConfig);
       });
 
       document.getElementById('btn-parse-schedule').addEventListener('click', () => {
-        const ym = document.getElementById('si-year-month').value || '2026-12';
+        const ym = document.getElementById('si-year-month').value || taipeiDateISO().slice(0, 7);
         const raw = document.getElementById('si-paste-area').value;
         parsedScheduleBuffer = parseScheduleText(raw, ym);
         const box = document.getElementById('si-preview-box');
@@ -3528,6 +3577,7 @@ const backend = createOjtBackend(createClient, projectConfig);
       async function reloadAccountTable() {
         appState = await backend.readState(currentUser, defaultSettings);
         committedState = structuredClone(appState);
+        markCloudRead();
         refreshAllViews();
       }
 
@@ -3609,8 +3659,9 @@ const backend = createOjtBackend(createClient, projectConfig);
         row.className = 'grid grid-cols-12 gap-2 items-center';
         row.dataset.shiftRow = String(idx);
         row.innerHTML = `
-          <input type="text" data-shift-code placeholder="TT10" class="col-span-6 px-2.5 py-1 text-xs font-mono uppercase rounded-lg border border-[#D8D1C5] bg-white" />
-          <input type="number" step="0.5" min="0" data-shift-hours value="7.0" class="col-span-5 px-2.5 py-1 text-xs font-mono rounded-lg border border-[#D8D1C5] bg-white" />
+          <input type="text" data-shift-code placeholder="TT10" class="col-span-4 px-2.5 py-1 text-xs font-mono uppercase rounded-lg border border-[#D8D1C5] bg-white" />
+          <select data-shift-position aria-label="班別席位" class="col-span-3 px-1 py-1 text-xs rounded-lg border border-[#D8D1C5] bg-white">${shiftPositionOptions("LC")}</select>
+          <input type="number" step="0.5" min="0" data-shift-hours value="7.0" class="col-span-4 px-2.5 py-1 text-xs font-mono rounded-lg border border-[#D8D1C5] bg-white" />
           <button type="button" data-remove-shift-row="${idx}" class="col-span-1 text-xs text-[#8C372C] hover:underline">✕</button>`;
         list.appendChild(row);
       });
@@ -3663,7 +3714,7 @@ const backend = createOjtBackend(createClient, projectConfig);
         document.querySelectorAll('#set-shift-hours-list [data-shift-row]').forEach(row => {
           const code = row.querySelector('[data-shift-code]')?.value.trim().toUpperCase();
           const hours = Number(row.querySelector('[data-shift-hours]')?.value) || 0;
-          if (code) shiftHours.push({ code, position: 'LC', hours });
+          if (code) shiftHours.push({ code, position: row.querySelector("[data-shift-position]").value, hours });
         });
         if (shiftHours.length) appState.settings.shiftHours = shiftHours;
 
@@ -4009,6 +4060,7 @@ const backend = createOjtBackend(createClient, projectConfig);
           try {
             appState = await backend.readState(currentUser, defaultSettings);
             committedState = structuredClone(appState);
+        markCloudRead();
             refreshAllViews();
             showToast('訓練資料已還原。', 'success');
           } catch {
@@ -4024,6 +4076,10 @@ const backend = createOjtBackend(createClient, projectConfig);
       });
 
       function confirmDeletion(target, title, summary) {
+          if (target.type === "trainee" && traineeHasFormalRecords(appState.trainees.find(t => t.id === target.id))) {
+            showToast("已有正式輔導紀錄，不能移除名冊。請使用結訓或退訓歸檔。", "error");
+            return;
+          }
         pendingDeleteTarget = target;
         const account = target.type === 'user';
         document.getElementById('dc-title').textContent = title;
@@ -4054,19 +4110,25 @@ const backend = createOjtBackend(createClient, projectConfig);
           return;
         }
         if (pendingDeleteTarget.type === 'trainee') {
+          if (traineeHasFormalRecords(appState.trainees.find(t => t.id === pendingDeleteTarget.id))) {
+            showToast("已有正式輔導紀錄，不能移除名冊。請使用結訓或退訓歸檔。", "error");
+            closeModal("modal-delete-confirm");
+            return;
+          }
           appState.trainees = appState.trainees.filter(t => t.id !== pendingDeleteTarget.id);
-          showToast('已從學員名冊移除（系統帳號與權限仍保留）', 'info');
+
         } else if (pendingDeleteTarget.type === 'instructor') {
           appState.instructors = appState.instructors.filter(i => i.id !== pendingDeleteTarget.id);
           appState.trainees.forEach(tr => {
             tr.assignments = (tr.assignments || []).filter(a => a.instructorId !== pendingDeleteTarget.id);
           });
-          showToast('已從教官名冊移除（系統帳號與權限仍保留）', 'info');
+
         }
         pendingDeleteTarget = null;
         if (!await saveState()) return;
         closeModal('modal-delete-confirm');
         refreshAllViews();
+        showToast("名冊已移除。", "success");
       });
 
       document.addEventListener('click', async e => {
