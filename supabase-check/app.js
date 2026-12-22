@@ -3273,8 +3273,11 @@ const backend = createOjtBackend(createClient, projectConfig);
             for (const [index, { startDate, endDate }] of periods.entries()) {
               let error = '';
               if (!startDate || !endDate) error = '請選擇指派開始和結束日期。';
-              else if (endDate < startDate) error = '指派結束日期不得早於開始日期。';
-              else if (startDate.slice(0, -3) !== endDate.slice(0, -3)) error = '每段指派限同一曆月，跨月請新增指派期間。';
+              else {
+                const start = fields[index].querySelector('[data-assignment-start]').valueAsNumber;
+                const end = fields[index].querySelector('[data-assignment-end]').valueAsNumber;
+                if (end < start) error = '指派結束日期不得早於開始日期。';
+              }
               if (error) {
                 fields[index].querySelector(startDate ? '[data-assignment-end]' : '[data-assignment-start]').focus();
                 showToast(`${trainee.initials} ${trainee.name}，${error}`, 'error');

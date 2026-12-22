@@ -25858,8 +25858,11 @@ function bindAllEvents() {
         for (const [index, { startDate, endDate }] of periods.entries()) {
           let error = "";
           if (!startDate || !endDate) error = "\u8ACB\u9078\u64C7\u6307\u6D3E\u958B\u59CB\u548C\u7D50\u675F\u65E5\u671F\u3002";
-          else if (endDate < startDate) error = "\u6307\u6D3E\u7D50\u675F\u65E5\u671F\u4E0D\u5F97\u65E9\u65BC\u958B\u59CB\u65E5\u671F\u3002";
-          else if (startDate.slice(0, -3) !== endDate.slice(0, -3)) error = "\u6BCF\u6BB5\u6307\u6D3E\u9650\u540C\u4E00\u66C6\u6708\uFF0C\u8DE8\u6708\u8ACB\u65B0\u589E\u6307\u6D3E\u671F\u9593\u3002";
+          else {
+            const start = fields[index].querySelector("[data-assignment-start]").valueAsNumber;
+            const end = fields[index].querySelector("[data-assignment-end]").valueAsNumber;
+            if (end < start) error = "\u6307\u6D3E\u7D50\u675F\u65E5\u671F\u4E0D\u5F97\u65E9\u65BC\u958B\u59CB\u65E5\u671F\u3002";
+          }
           if (error) {
             fields[index].querySelector(startDate ? "[data-assignment-end]" : "[data-assignment-start]").focus();
             showToast(`${trainee.initials} ${trainee.name}\uFF0C${error}`, "error");
