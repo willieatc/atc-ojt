@@ -338,6 +338,19 @@ const uiState = {
     const CALENDAR_FIRST_YEAR = 1900;
     const CALENDAR_LAST_YEAR = 2100;
 
+    function calendarShiftGroup(code) {
+      const normalized = String(code || "").trim().toUpperCase();
+      return /^TT\d+$/.test(normalized) ? 0 : /^NT\d+$/.test(normalized) ? 1 : 2;
+    }
+    function calendarShiftStyle(code) {
+      const group = calendarShiftGroup(code);
+      return group === 0
+        ? "background-color:#DDEEFF;border-color:#9ABFE5;color:#235481"
+        : group === 1
+          ? "background-color:#EDE5F7;border-color:#BDA9D9;color:#563D79"
+          : "background-color:#EFF4F7;border-color:#CCD7DF;color:#344F63";
+    }
+
     function renderMergedCalendar() {
       const year = uiState.calendarYear;
       const month = uiState.calendarMonth;
@@ -417,9 +430,10 @@ const uiState = {
           </button>`;
         }).join('');
 
-        const shiftTags = monthShifts.filter(shift => shift.date === dateStr).map(shift => {
+        const shiftTags = monthShifts.filter(shift => shift.date === dateStr)
+          .sort((a, b) => calendarShiftGroup(a.shiftCode) - calendarShiftGroup(b.shiftCode)).map(shift => {
           const label = escapeHTML(`${shift.traineeInitials}.${shift.shiftCode}-${shift.instructorInitials || '—'}`);
-          return `<div data-cal-shift class="pointer-events-auto truncate rounded border border-[#CCD7DF] bg-[#EFF4F7] px-1.5 py-0.5 text-[10px] text-[#344F63]" title="${label}">${label}</div>`;
+          return `<div data-cal-shift class="pointer-events-auto truncate rounded border px-1.5 py-0.5 text-[10px]" style="${calendarShiftStyle(shift.shiftCode)}" title="${label}">${label}</div>`;
         }).join('');
         const dayBoxCls = isToday
           ? 'bg-[#FAF3E8]/70 border-[#7A5438] ring-1 ring-[#7A5438]/30'
