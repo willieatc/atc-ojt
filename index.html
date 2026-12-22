@@ -23216,8 +23216,11 @@ function markCloudRead() {
 function traineeHasFormalRecords(trainee) {
   return Boolean(trainee?.counselingRecords?.length);
 }
-function shiftPositionOptions(position) {
-  return ["CD", "GC", "LC"].map(value => '<option value="' + value + '"' + (value === position ? " selected" : "") + ">" + value + "</option>").join("");
+function resolveShiftPosition(code, previousShifts) {
+  const normalized = String(code || "").trim().toUpperCase();
+  const previous = previousShifts.find(item => String(item.code || "").trim().toUpperCase() === normalized);
+  const defaultEntry = DEFAULT_SHIFT_HOURS.find(item => item.code === normalized);
+  return previous?.position || defaultEntry?.position || "LC";
 }
 var uiState = {
   activeTab: "trainees",
@@ -24857,9 +24860,8 @@ function renderSettingsModalFields() {
   const shifts = appState.settings?.shiftHours || DEFAULT_SHIFT_HOURS;
   document.getElementById("set-shift-hours-list").innerHTML = shifts.map((s, idx) => `
         <div class="grid grid-cols-12 gap-2 items-center" data-shift-row="${idx}">
-          <input type="text" data-shift-code value="${escapeHTML(s.code)}" class="col-span-4 px-2.5 py-1 text-xs font-mono uppercase rounded-lg border border-[#D8D1C5] bg-white" />
-          <select data-shift-position aria-label="班別席位" class="col-span-3 px-1 py-1 text-xs rounded-lg border border-[#D8D1C5] bg-white">${shiftPositionOptions(s.position || DEFAULT_SHIFT_HOURS.find(item => item.code === s.code)?.position || "LC")}</select>
-          <input type="number" step="0.5" min="0" data-shift-hours value="${s.hours}" class="col-span-4 px-2.5 py-1 text-xs font-mono rounded-lg border border-[#D8D1C5] bg-white" />
+          <input type="text" data-shift-code value="${escapeHTML(s.code)}" class="col-span-6 px-2.5 py-1 text-xs font-mono uppercase rounded-lg border border-[#D8D1C5] bg-white" />
+          <input type="number" step="0.5" min="0" data-shift-hours value="${s.hours}" class="col-span-5 px-2.5 py-1 text-xs font-mono rounded-lg border border-[#D8D1C5] bg-white" />
           <button type="button" data-remove-shift-row="${idx}" class="col-span-1 text-xs text-[#8C372C] hover:underline">\u2715</button>
         </div>`).join("");
 }
@@ -26289,9 +26291,8 @@ function bindAllEvents() {
     row.className = "grid grid-cols-12 gap-2 items-center";
     row.dataset.shiftRow = String(idx);
     row.innerHTML = `
-          <input type="text" data-shift-code placeholder="TT10" class="col-span-4 px-2.5 py-1 text-xs font-mono uppercase rounded-lg border border-[#D8D1C5] bg-white" />
-          <select data-shift-position aria-label="班別席位" class="col-span-3 px-1 py-1 text-xs rounded-lg border border-[#D8D1C5] bg-white">${shiftPositionOptions("LC")}</select>
-          <input type="number" step="0.5" min="0" data-shift-hours value="7.0" class="col-span-4 px-2.5 py-1 text-xs font-mono rounded-lg border border-[#D8D1C5] bg-white" />
+          <input type="text" data-shift-code placeholder="TT10" class="col-span-6 px-2.5 py-1 text-xs font-mono uppercase rounded-lg border border-[#D8D1C5] bg-white" />
+          <input type="number" step="0.5" min="0" data-shift-hours value="7.0" class="col-span-5 px-2.5 py-1 text-xs font-mono rounded-lg border border-[#D8D1C5] bg-white" />
           <button type="button" data-remove-shift-row="${idx}" class="col-span-1 text-xs text-[#8C372C] hover:underline">\u2715</button>`;
     list.appendChild(row);
   });
@@ -26339,7 +26340,7 @@ function bindAllEvents() {
     document.querySelectorAll("#set-shift-hours-list [data-shift-row]").forEach((row) => {
       const code = row.querySelector("[data-shift-code]")?.value.trim().toUpperCase();
       const hours = Number(row.querySelector("[data-shift-hours]")?.value) || 0;
-      if (code) shiftHours.push({ code, position: row.querySelector("[data-shift-position]").value, hours });
+      if (code) shiftHours.push({ code, position: resolveShiftPosition(code, appState.settings.shiftHours || DEFAULT_SHIFT_HOURS), hours });
     });
     if (shiftHours.length) appState.settings.shiftHours = shiftHours;
     if (!await saveState()) return;
