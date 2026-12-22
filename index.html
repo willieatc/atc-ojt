@@ -87,6 +87,33 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       display: none;
     }
 
+    #btn-toggle-sidebar, #sidebar-backdrop { display: none; }
+    @media (max-width: 1199px), (max-width: 1440px) and (pointer: coarse) {
+      #app-shell > header { z-index: 33; }
+      #btn-toggle-sidebar { display: inline-flex; }
+      #app-sidebar {
+        display: none;
+        position: fixed;
+        z-index: 32;
+        inset: 3.5rem auto 0 0;
+        width: min(17rem, 86vw);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        box-shadow: 0 8px 28px #2C241E40;
+      }
+      #app-shell.nav-open #app-sidebar { display: flex; }
+      #app-shell.nav-open #sidebar-backdrop {
+        display: block;
+        position: fixed;
+        z-index: 31;
+        inset: 3.5rem 0 0;
+        background: #2C241E66;
+      }
+    }
+    @media (max-width: 480px) {
+      #app-heading-icon { display: none; }
+      #app-shell > header > div { gap: .375rem; padding-inline: .625rem; }
+    }
     #sidebar-nav [aria-current="page"] {
       background: #7A5438;
       color: #FDFCF9;
@@ -195,7 +222,11 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     <header class="sticky top-0 z-30 bg-[#3A2C22] text-[#FDFCF9] border-b border-[#291F18] shadow-xs">
       <div class="max-w-[1600px] mx-auto px-4 sm:px-8 h-14 flex items-center justify-between gap-3">
         <div class="flex items-center gap-3 min-w-0">
-          <div class="w-8 h-8 rounded-xl bg-[#FDFCF9]/12 border border-[#FDFCF9]/20 flex items-center justify-center shrink-0">
+          <button type="button" id="btn-toggle-sidebar" aria-controls="app-sidebar" aria-expanded="false" aria-label="展開功能選單"
+            class="h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/15 text-[#FDFCF9] hover:bg-white/15">
+            <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+          </button>
+          <div id="app-heading-icon" class="w-8 h-8 rounded-xl bg-[#FDFCF9]/12 border border-[#FDFCF9]/20 flex items-center justify-center shrink-0">
             <svg class="w-4 h-4 text-[#F3ECE1]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
               <path d="M12 3L3 7.5l9 4.5 9-4.5L12 3z"/><path d="M3 16.5l9 4.5 9-4.5"/><path d="M3 12l9 4.5 9-4.5"/>
             </svg>
@@ -222,6 +253,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     </header>
 
     <div class="flex-1 max-w-[1600px] w-full mx-auto flex min-h-[calc(100vh-3.5rem)]">
+      <div id="sidebar-backdrop" aria-hidden="true"></div>
       <!-- 左側功能導覽列 -->
       <aside id="app-sidebar" class="w-56 bg-[#FDFCF9] border-r border-[#DFD9CE] flex flex-col shrink-0">
         <nav id="sidebar-nav" aria-label="功能導覽" class="p-4 space-y-1.5">
@@ -567,6 +599,10 @@ https://github.com/nodeca/pako/blob/main/LICENSE
           <div class="flex flex-wrap items-baseline gap-x-2 gap-y-1">
             <h4 id="td-records-title" class="text-sm font-semibold text-[#2D2620]">實務訓練輔導紀錄表</h4>
             <span id="td-records-training" class="text-xs font-medium text-[#6B6156]" role="status"></span>
+            <button type="button" id="btn-restart-training-round" hidden
+              class="ml-auto min-h-9 rounded-xl border border-[#E0B2AA] bg-[#FCF4F2] px-3 py-1.5 text-xs text-[#8C372C] hover:border-[#8C372C] disabled:opacity-50">
+              刪除並重啟訓練
+            </button>
           </div>
           <div id="td-records-list" class="space-y-2.5"></div>
         </section>
@@ -22535,7 +22571,7 @@ function applyOjtChanges(raw, changes) {
   return next;
 }
 
-// ojt-data.js?v=record-corrections-1
+// ojt-data.js?v=restart-round-1
 var sources = {
   trainees: "ojt_trainees",
   instructors: "ojt_instructors",
@@ -22637,7 +22673,8 @@ function projectOjtState(rows, defaults = {}) {
   };
 }
 function preserveTrainingCycles(before, after) {
-  if (!before?.types) return after;
+  const { roundRevision: ignored, ...incomingCycles } = after || {};
+  if (!before?.types) return incomingCycles;
   const types = { ...after?.types };
   for (const [type, previous] of Object.entries(before.types)) {
     const incoming = types[type];
@@ -22645,7 +22682,7 @@ function preserveTrainingCycles(before, after) {
       types[type] = previous;
     }
   }
-  return { ...before, ...after, types };
+  return { ...before, ...incomingCycles, types };
 }
 function createOjtBackend(createClient2, config) {
   const { url, publicKey } = config;
@@ -22725,6 +22762,7 @@ function createOjtBackend(createClient2, config) {
       if (error?.code === "23505" || !error && !data) {
         throw new Error("\u8349\u7A3F\u5DF2\u5728\u53E6\u4E00\u500B\u9801\u9762\u66F4\u65B0\u3002\u8ACB\u91CD\u65B0\u958B\u555F\u8868\u55AE\u3002");
       }
+      if (error?.code === "P0003") throw new Error("\u6B64\u5B78\u54E1\u7684\u8A13\u7DF4\u6B21\u5225\u5DF2\u91CD\u7DE8\uFF0C\u8ACB\u91CD\u65B0\u767B\u5165\u5F8C\u958B\u555F\u8868\u55AE\u3002");
       if (error) throw new Error("\u96F2\u7AEF\u8349\u7A3F\u5132\u5B58\u5931\u6557\uFF0C\u8ACB\u91CD\u8A66\u3002");
       return data.revision;
     },
@@ -22782,6 +22820,19 @@ function createOjtBackend(createClient2, config) {
       const { data, error } = await db.auth.getSession();
       if (error || !data.session) throw new Error("\u8ACB\u91CD\u65B0\u767B\u5165\u3002");
       return authenticate({ action, ...fields }, data.session);
+    },
+    async restartTrainingRound(traineeId, type, round, latest, revision) {
+      const { data, error } = await db.rpc("ojt_restart_training_round", {
+        target: traineeId,
+        training_type: type,
+        removed_round: round,
+        expected_latest: latest,
+        expected_revision: revision
+      });
+      if (!error) return data;
+      if (error.code === "P0001") throw new Error("\u8A13\u7DF4\u6B21\u5225\u5DF2\u66F4\u65B0\uFF0C\u8ACB\u91CD\u65B0\u767B\u5165\u5F8C\u518D\u8A66\u3002");
+      if (error.code === "42501") throw new Error("\u8ACB\u4F7F\u7528\u7BA1\u7406\u8005\u5E33\u865F\uFF1B\u6B77\u53F2\u5B78\u54E1\u8ACB\u5148\u89E3\u9396\u3002");
+      throw new Error("\u66AB\u6642\u7121\u6CD5\u91CD\u555F\u8A13\u7DF4\uFF0C\u8ACB\u518D\u8A66\u4E00\u6B21\u3002");
     },
     async restoreState(backup, profile) {
       if (!raw || !baseline || profile?.role !== "\u7BA1\u7406\u8005" || !profile.passwordChanged) {
@@ -22992,7 +23043,7 @@ function changeTraineeStatus(trainee, status) {
     types[status] = { round: completed ? cycle.round + 1 : cycle.round, closed: false };
     lastType = status;
   }
-  trainee.trainingCycles = { lastType, types };
+  trainee.trainingCycles = { ...trainee.trainingCycles, lastType, types };
   trainee.status = status;
   return true;
 }
@@ -23350,6 +23401,7 @@ function applyAppearance() {
 function updateRoleUI() {
   document.getElementById("app-shell").classList.toggle("hidden", !currentUser);
   if (!currentUser) {
+    setCompactNavigation(false);
     if (!pendingPasswordUser) openModal("login-modal");
     return;
   }
@@ -23753,6 +23805,13 @@ function openTraineeDetailModal(traineeId) {
   renderTraineeRecordsList(tr, locked, trainings);
   openModal("modal-trainee-detail");
 }
+function setCompactNavigation(open, restoreFocus = false) {
+  const toggle = document.getElementById("btn-toggle-sidebar");
+  document.getElementById("app-shell").classList.toggle("nav-open", open);
+  toggle.setAttribute("aria-expanded", String(open));
+  toggle.setAttribute("aria-label", open ? "\u6536\u5408\u529F\u80FD\u9078\u55AE" : "\u5C55\u958B\u529F\u80FD\u9078\u55AE");
+  if (restoreFocus) toggle.focus();
+}
 function renderTraineeRecordsList(tr, locked, trainings = traineeDetailTrainings(tr)) {
   const { current, history: history2 } = trainings;
   const selection = [current, ...history2].find((group) => group?.key === uiState.detailTrainingKey) || current || history2[0];
@@ -23761,6 +23820,9 @@ function renderTraineeRecordsList(tr, locked, trainings = traineeDetailTrainings
   document.querySelectorAll("#td-info-cards [data-detail-training]").forEach((button) => {
     button.setAttribute("aria-pressed", String(button.dataset.detailTraining === selection?.key));
   });
+  const restartButton = document.getElementById("btn-restart-training-round");
+  restartButton.hidden = !selection || !TRAINING_TYPES.includes(selection.type) || !isAdministrator() || locked;
+  restartButton.dataset.trainingKey = selection?.key || "";
   const listEl = document.getElementById("td-records-list");
   if (!selection?.entries.length) {
     const message = selection ? "\u9019\u6B21\u8A13\u7DF4\u5C1A\u7121\u8F14\u5C0E\u7D00\u9304\u8868\u3002" : "\u5C1A\u7121\u5BE6\u52D9\u8A13\u7DF4\u8F14\u5C0E\u7D00\u9304\u8868\u3002";
@@ -24254,6 +24316,7 @@ function snapshotCounselingForm() {
   return {
     trainingType: type,
     trainingRound: counselingDraft.trainingRound,
+    trainingRevision: counselingDraft.trainingRevision,
     previousHours: previousTrainingHours(trainee, type, counselorWeekInputs(counselingDraft, type)),
     fields: counselingDraftFields.map((key) => document.getElementById("cf-" + key).value),
     ratings: Array.from(
@@ -24420,6 +24483,7 @@ function openCounselingFormModal(traineeId, recordId = "") {
     trainingRound: round,
     canReassign,
     scopeType: recordId || needsClassification ? "" : trainingType,
+    trainingRevision: tr.trainingCycles?.roundRevision,
     base: "",
     revision: null,
     loaded: false
@@ -24942,8 +25006,22 @@ function bindAllEvents() {
       authenticating = false;
     }
   });
+  const compactNavigation = matchMedia("(max-width: 1199px), (max-width: 1440px) and (pointer: coarse)");
+  const navToggle = document.getElementById("btn-toggle-sidebar");
+  navToggle.addEventListener("click", () => setCompactNavigation(navToggle.getAttribute("aria-expanded") !== "true"));
+  document.getElementById("sidebar-backdrop").addEventListener("click", () => setCompactNavigation(false, true));
+  compactNavigation.addEventListener("change", () => setCompactNavigation(false));
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && navToggle.getAttribute("aria-expanded") === "true") setCompactNavigation(false, true);
+  });
   document.querySelectorAll("[data-nav-tab]").forEach((btn) => {
-    btn.addEventListener("click", () => switchTab(btn.dataset.navTab));
+    btn.addEventListener("click", () => {
+      switchTab(btn.dataset.navTab);
+      if (compactNavigation.matches) setCompactNavigation(false, true);
+    });
+  });
+  document.getElementById("admin-tools-panel").addEventListener("click", (event) => {
+    if (compactNavigation.matches && event.target.closest("button")) setCompactNavigation(false);
   });
   document.getElementById("btn-toggle-calendar-title").addEventListener("click", () => {
     uiState.calendarCollapsed = !uiState.calendarCollapsed;
@@ -25413,6 +25491,47 @@ function bindAllEvents() {
       showToast(error.message, "error");
     } finally {
       authenticating = false;
+    }
+  });
+  document.getElementById("btn-restart-training-round").addEventListener("click", async (event) => {
+    const button = event.currentTarget;
+    if (button.hidden || saving || !isAdministrator()) return;
+    const trainee = appState.trainees.find((item) => item.id === uiState.selectedTraineeId);
+    if (!trainee || !canViewTrainee(trainee) || isTraineeLocked(trainee)) return;
+    const { current, history: history2 } = traineeDetailTrainings(trainee);
+    const group = [current, ...history2].find((item) => item?.key === button.dataset.trainingKey);
+    if (!group || !TRAINING_TYPES.includes(group.type)) return;
+    const label = trainingRoundLabel(group.type, group.round);
+    const warning = `\u78BA\u5B9A\u522A\u9664\u300C${trainee.name}\u300D\u7684${label}\uFF0C\u4E26\u91CD\u555F${group.type}\uFF1F
+
+\u6B64\u64CD\u4F5C\u6703\u6C38\u4E45\u522A\u9664\u8A72\u6B21\u8A13\u7DF4\u7684\u8F14\u5C0E\u7D00\u9304\u3001\u9577\u5B98\u6279\u793A\u53CA\u96F2\u7AEF\u8349\u7A3F\u3002\u540C\u985E\u578B\u5F8C\u7E8C\u6B21\u5225\u6703\u5F80\u524D\u905E\u88DC\u3002`;
+    if (!window.confirm(warning)) return;
+    saving = true;
+    button.disabled = true;
+    try {
+      const latest = trainingCycle(trainee, group.type).round;
+      const round = await backend.restartTrainingRound(
+        trainee.id,
+        group.type,
+        group.round,
+        latest,
+        trainee.trainingCycles?.roundRevision || null
+      );
+      try {
+        await reloadAccountTable();
+        uiState.detailTrainingKey = detailTrainingKey(group.type, Math.min(group.round, round));
+        uiState.historyUnlocked = false;
+        switchTab("trainees");
+        openTraineeDetailModal(trainee.id);
+        showToast("\u5DF2\u522A\u9664\u6240\u9078\u6B21\u5225\u4E26\u91CD\u555F\u540C\u985E\u8A13\u7DF4\u3002", "success");
+      } catch {
+        showToast("\u5DF2\u91CD\u555F\u8A13\u7DF4\uFF0C\u8ACB\u91CD\u65B0\u767B\u5165\u4EE5\u66F4\u65B0\u756B\u9762\u3002", "info");
+      }
+    } catch (error) {
+      showToast(error.message, "error");
+    } finally {
+      button.disabled = false;
+      saving = false;
     }
   });
   document.getElementById("td-info-cards").addEventListener("click", (event) => {

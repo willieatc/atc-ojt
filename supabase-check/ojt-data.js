@@ -107,7 +107,8 @@ export function projectOjtState(rows, defaults = {}) {
 }
 
 function preserveTrainingCycles(before, after) {
-  if (!before?.types) return after;
+  const { roundRevision: ignored, ...incomingCycles } = after || {};
+  if (!before?.types) return incomingCycles;
   const types = { ...after?.types };
   for (const [type, previous] of Object.entries(before.types)) {
     const incoming = types[type];
@@ -116,7 +117,7 @@ function preserveTrainingCycles(before, after) {
       types[type] = previous;
     }
   }
-  return { ...before, ...after, types };
+  return { ...before, ...incomingCycles, types };
 }
 
 export function createOjtBackend(createClient, config) {
@@ -199,6 +200,7 @@ export function createOjtBackend(createClient, config) {
       if (error?.code === '23505' || (!error && !data)) {
         throw new Error('草稿已在另一個頁面更新。請重新開啟表單。');
       }
+      if (error?.code === 'P0003') throw new Error('此學員的訓練次別已重編，請重新登入後開啟表單。');
       if (error) throw new Error('雲端草稿儲存失敗，請重試。');
       return data.revision;
     },
@@ -259,6 +261,17 @@ export function createOjtBackend(createClient, config) {
       const { data, error } = await db.auth.getSession();
       if (error || !data.session) throw new Error('請重新登入。');
       return authenticate({ action, ...fields }, data.session);
+    },
+
+    async restartTrainingRound(traineeId, type, round, latest, revision) {
+      const { data, error } = await db.rpc('ojt_restart_training_round', {
+        target: traineeId, training_type: type, removed_round: round,
+        expected_latest: latest, expected_revision: revision
+      });
+      if (!error) return data;
+      if (error.code === 'P0001') throw new Error('訓練次別已更新，請重新登入後再試。');
+      if (error.code === '42501') throw new Error('請使用管理者帳號；歷史學員請先解鎖。');
+      throw new Error('暫時無法重啟訓練，請再試一次。');
     },
 
     async restoreState(backup, profile) {

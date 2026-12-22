@@ -87,6 +87,33 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       display: none;
     }
 
+    #btn-toggle-sidebar, #sidebar-backdrop { display: none; }
+    @media (max-width: 1199px), (max-width: 1440px) and (pointer: coarse) {
+      #app-shell > header { z-index: 33; }
+      #btn-toggle-sidebar { display: inline-flex; }
+      #app-sidebar {
+        display: none;
+        position: fixed;
+        z-index: 32;
+        inset: 3.5rem auto 0 0;
+        width: min(17rem, 86vw);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        box-shadow: 0 8px 28px #2C241E40;
+      }
+      #app-shell.nav-open #app-sidebar { display: flex; }
+      #app-shell.nav-open #sidebar-backdrop {
+        display: block;
+        position: fixed;
+        z-index: 31;
+        inset: 3.5rem 0 0;
+        background: #2C241E66;
+      }
+    }
+    @media (max-width: 480px) {
+      #app-heading-icon { display: none; }
+      #app-shell > header > div { gap: .375rem; padding-inline: .625rem; }
+    }
     #sidebar-nav [aria-current="page"] {
       background: #7A5438;
       color: #FDFCF9;
@@ -195,7 +222,11 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     <header class="sticky top-0 z-30 bg-[#3A2C22] text-[#FDFCF9] border-b border-[#291F18] shadow-xs">
       <div class="max-w-[1600px] mx-auto px-4 sm:px-8 h-14 flex items-center justify-between gap-3">
         <div class="flex items-center gap-3 min-w-0">
-          <div class="w-8 h-8 rounded-xl bg-[#FDFCF9]/12 border border-[#FDFCF9]/20 flex items-center justify-center shrink-0">
+          <button type="button" id="btn-toggle-sidebar" aria-controls="app-sidebar" aria-expanded="false" aria-label="展開功能選單"
+            class="h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/15 text-[#FDFCF9] hover:bg-white/15">
+            <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+          </button>
+          <div id="app-heading-icon" class="w-8 h-8 rounded-xl bg-[#FDFCF9]/12 border border-[#FDFCF9]/20 flex items-center justify-center shrink-0">
             <svg class="w-4 h-4 text-[#F3ECE1]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
               <path d="M12 3L3 7.5l9 4.5 9-4.5L12 3z"/><path d="M3 16.5l9 4.5 9-4.5"/><path d="M3 12l9 4.5 9-4.5"/>
             </svg>
@@ -222,6 +253,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     </header>
 
     <div class="flex-1 max-w-[1600px] w-full mx-auto flex min-h-[calc(100vh-3.5rem)]">
+      <div id="sidebar-backdrop" aria-hidden="true"></div>
       <!-- 左側功能導覽列 -->
       <aside id="app-sidebar" class="w-56 bg-[#FDFCF9] border-r border-[#DFD9CE] flex flex-col shrink-0">
         <nav id="sidebar-nav" aria-label="功能導覽" class="p-4 space-y-1.5">
@@ -567,6 +599,10 @@ https://github.com/nodeca/pako/blob/main/LICENSE
           <div class="flex flex-wrap items-baseline gap-x-2 gap-y-1">
             <h4 id="td-records-title" class="text-sm font-semibold text-[#2D2620]">實務訓練輔導紀錄表</h4>
             <span id="td-records-training" class="text-xs font-medium text-[#6B6156]" role="status"></span>
+            <button type="button" id="btn-restart-training-round" hidden
+              class="ml-auto min-h-9 rounded-xl border border-[#E0B2AA] bg-[#FCF4F2] px-3 py-1.5 text-xs text-[#8C372C] hover:border-[#8C372C] disabled:opacity-50">
+              刪除並重啟訓練
+            </button>
           </div>
           <div id="td-records-list" class="space-y-2.5"></div>
         </section>
@@ -1370,6 +1406,6 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   <!-- Toast 容器 -->
   <div id="toast-container" class="fixed bottom-5 right-5 z-[70] flex flex-col gap-2 max-w-sm pointer-events-none"></div>
 
-  <script type="module" src="./app.js?v=record-corrections-1"></script>
+  <script type="module" src="./app.js?v=restart-round-1"></script>
 </body>
 </html>

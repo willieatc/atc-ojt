@@ -1,5 +1,5 @@
 import { createClient } from './sdk.js';
-import { createOjtBackend } from './ojt-data.js?v=record-corrections-1';
+import { createOjtBackend } from './ojt-data.js?v=restart-round-1';
 const projectConfig = await fetch(new URL('./project.json', import.meta.url)).then(response => {
   if (!response.ok) throw new Error('無法讀取 OJT 專案設定。');
   return response.json();
@@ -184,7 +184,7 @@ const backend = createOjtBackend(createClient, projectConfig);
         types[status] = { round: completed ? cycle.round + 1 : cycle.round, closed: false };
         lastType = status;
       }
-      trainee.trainingCycles = { lastType, types };
+      trainee.trainingCycles = { ...trainee.trainingCycles, lastType, types };
       trainee.status = status;
       return true;
     }
@@ -612,6 +612,7 @@ const backend = createOjtBackend(createClient, projectConfig);
     function updateRoleUI() {
       document.getElementById('app-shell').classList.toggle('hidden', !currentUser);
       if (!currentUser) {
+        setCompactNavigation(false);
         if (!pendingPasswordUser) openModal('login-modal');
         return;
       }
@@ -1093,6 +1094,14 @@ const backend = createOjtBackend(createClient, projectConfig);
       openModal('modal-trainee-detail');
     }
 
+    function setCompactNavigation(open, restoreFocus = false) {
+      const toggle = document.getElementById('btn-toggle-sidebar');
+      document.getElementById('app-shell').classList.toggle('nav-open', open);
+      toggle.setAttribute('aria-expanded', String(open));
+      toggle.setAttribute('aria-label', open ? '收合功能選單' : '展開功能選單');
+      if (restoreFocus) toggle.focus();
+    }
+
     function renderTraineeRecordsList(tr, locked, trainings = traineeDetailTrainings(tr)) {
       const { current, history } = trainings;
       const selection = [current, ...history].find(group => group?.key === uiState.detailTrainingKey)
@@ -1103,6 +1112,9 @@ const backend = createOjtBackend(createClient, projectConfig);
       document.querySelectorAll('#td-info-cards [data-detail-training]').forEach(button => {
         button.setAttribute('aria-pressed', String(button.dataset.detailTraining === selection?.key));
       });
+      const restartButton = document.getElementById('btn-restart-training-round');
+      restartButton.hidden = !selection || !TRAINING_TYPES.includes(selection.type) || !isAdministrator() || locked;
+      restartButton.dataset.trainingKey = selection?.key || '';
       const listEl = document.getElementById('td-records-list');
       if (!selection?.entries.length) {
         const message = selection ? '這次訓練尚無輔導紀錄表。' : '尚無實務訓練輔導紀錄表。';
@@ -1627,6 +1639,7 @@ const backend = createOjtBackend(createClient, projectConfig);
       return {
         trainingType: type,
         trainingRound: counselingDraft.trainingRound,
+        trainingRevision: counselingDraft.trainingRevision,
         previousHours: previousTrainingHours(trainee, type, counselorWeekInputs(counselingDraft, type)),
         fields: counselingDraftFields.map(key => document.getElementById('cf-' + key).value),
         ratings: Array.from(document.querySelectorAll('#cf-competencies-container [data-behavior-row]'),
@@ -1792,6 +1805,7 @@ const backend = createOjtBackend(createClient, projectConfig);
       counselingDraft = {
         ownerId: currentUser.id, traineeId, recordId, formVersion, trainingType, trainingRound: round, canReassign,
         scopeType: recordId || needsClassification ? '' : trainingType,
+        trainingRevision: tr.trainingCycles?.roundRevision,
         base: '', revision: null, loaded: false
       };
       if (canReassign && !needsClassification) showCounselingRoundOptions(counselingDraft, tr, trainingType, round);
@@ -2348,8 +2362,22 @@ const backend = createOjtBackend(createClient, projectConfig);
         }
       });
 
+      const compactNavigation = matchMedia('(max-width: 1199px), (max-width: 1440px) and (pointer: coarse)');
+      const navToggle = document.getElementById('btn-toggle-sidebar');
+      navToggle.addEventListener('click', () => setCompactNavigation(navToggle.getAttribute('aria-expanded') !== 'true'));
+      document.getElementById('sidebar-backdrop').addEventListener('click', () => setCompactNavigation(false, true));
+      compactNavigation.addEventListener('change', () => setCompactNavigation(false));
+      document.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && navToggle.getAttribute('aria-expanded') === 'true') setCompactNavigation(false, true);
+      });
       document.querySelectorAll('[data-nav-tab]').forEach(btn => {
-        btn.addEventListener('click', () => switchTab(btn.dataset.navTab));
+        btn.addEventListener('click', () => {
+          switchTab(btn.dataset.navTab);
+          if (compactNavigation.matches) setCompactNavigation(false, true);
+        });
+      });
+      document.getElementById('admin-tools-panel').addEventListener('click', event => {
+        if (compactNavigation.matches && event.target.closest('button')) setCompactNavigation(false);
       });
 
       document.getElementById('btn-toggle-calendar-title').addEventListener('click', () => {
@@ -2850,6 +2878,45 @@ const backend = createOjtBackend(createClient, projectConfig);
           showToast(error.message, 'error');
         } finally {
           authenticating = false;
+        }
+      });
+
+      document.getElementById('btn-restart-training-round').addEventListener('click', async event => {
+        const button = event.currentTarget;
+        if (button.hidden || saving || !isAdministrator()) return;
+        const trainee = appState.trainees.find(item => item.id === uiState.selectedTraineeId);
+        if (!trainee || !canViewTrainee(trainee) || isTraineeLocked(trainee)) return;
+        const { current, history } = traineeDetailTrainings(trainee);
+        const group = [current, ...history].find(item => item?.key === button.dataset.trainingKey);
+        if (!group || !TRAINING_TYPES.includes(group.type)) return;
+
+        const label = trainingRoundLabel(group.type, group.round);
+        const warning = `確定刪除「${trainee.name}」的${label}，並重啟${group.type}？\n\n`
+          + '此操作會永久刪除該次訓練的輔導紀錄、長官批示及雲端草稿。'
+          + '同類型後續次別會往前遞補。';
+        if (!window.confirm(warning)) return;
+
+        saving = true;
+        button.disabled = true;
+        try {
+          const latest = trainingCycle(trainee, group.type).round;
+          const round = await backend.restartTrainingRound(trainee.id, group.type, group.round, latest,
+            trainee.trainingCycles?.roundRevision || null);
+          try {
+            await reloadAccountTable();
+            uiState.detailTrainingKey = detailTrainingKey(group.type, Math.min(group.round, round));
+            uiState.historyUnlocked = false;
+            switchTab('trainees');
+            openTraineeDetailModal(trainee.id);
+            showToast('已刪除所選次別並重啟同類訓練。', 'success');
+          } catch {
+            showToast('已重啟訓練，請重新登入以更新畫面。', 'info');
+          }
+        } catch (error) {
+          showToast(error.message, 'error');
+        } finally {
+          button.disabled = false;
+          saving = false;
         }
       });
 
