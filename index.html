@@ -22587,7 +22587,7 @@ function applyOjtChanges(raw, changes) {
   return next;
 }
 
-// ojt-data.js?v=event-notes-1
+// ojt-data.js?v=tab-login-1
 var sources = {
   trainees: "ojt_trainees",
   instructors: "ojt_instructors",
@@ -22703,8 +22703,25 @@ function preserveTrainingCycles(before, after) {
 }
 function createOjtBackend(createClient2, config) {
   const { url, publicKey } = config;
+  const storagePrefix = `ojt-auth-${new URL(url).hostname}`;
+  const tabKey = `${storagePrefix}-tab`;
+  let storageKey = storagePrefix;
+  let storage;
+  try {
+    const tabStorage = window.sessionStorage;
+    const tabId = tabStorage.getItem(tabKey) || crypto.randomUUID();
+    tabStorage.setItem(tabKey, tabId);
+    storageKey = `${storagePrefix}-${tabId}`;
+    if (tabStorage.getItem(`${storageKey}-logout`)) {
+      tabStorage.removeItem(storageKey);
+      tabStorage.removeItem(`${storageKey}-logout`);
+    }
+    storage = tabStorage;
+  } catch {
+  }
+  const logoutKey = `${storageKey}-logout`;
   const db = createClient2(url, publicKey, {
-    auth: { persistSession: false, autoRefreshToken: true, detectSessionInUrl: false }
+    auth: { storage, storageKey, persistSession: Boolean(storage), autoRefreshToken: true, detectSessionInUrl: false }
   });
   let raw;
   let baseline;
@@ -22748,7 +22765,42 @@ function createOjtBackend(createClient2, config) {
     return !draft.recordId && trainingScopes[draft.scopeType] ? "ojt_training_record_drafts" : "ojt_record_drafts";
   };
   const recordDraftQuery = (query, draft) => query.eq("owner_id", draft.ownerId).eq("trainee_id", draft.traineeId).eq("record_scope", scopeFor(draft));
+  async function readProfile(userId) {
+    const { data: profile, error } = await db.from("ojt_profiles").select("user_id, account, role, display_name, trainee_id, instructor_id, enabled, must_change_password").eq("user_id", userId).single();
+    if (error?.code === "PGRST116" || error?.code === "42501") return null;
+    if (error) throw new Error("\u7121\u6CD5\u78BA\u8A8D OJT \u5E33\u865F\uFF0C\u8ACB\u78BA\u8A8D\u9023\u7DDA\u5F8C\u518D\u8A66\u3002");
+    return profile?.enabled ? publicProfile(profile) : null;
+  }
+  async function endSession() {
+    raw = void 0;
+    baseline = void 0;
+    try {
+      storage?.setItem(logoutKey, "1");
+    } catch {
+      storage?.removeItem(storageKey);
+    }
+    try {
+      const { error } = await db.auth.signOut({ scope: "local" });
+      if (error) throw error;
+    } finally {
+      storage?.removeItem(storageKey);
+      storage?.removeItem(logoutKey);
+    }
+  }
   return {
+    hasStoredSession() {
+      return Boolean(storage?.getItem(storageKey));
+    },
+    async restoreSession() {
+      const { data, error } = await db.auth.getUser();
+      if (error && ![401, 403].includes(error.status) && error.name !== "AuthSessionMissingError" && !["bad_jwt", "session_not_found", "refresh_token_not_found", "refresh_token_already_used", "user_not_found"].includes(error.code)) {
+        throw new Error("\u7121\u6CD5\u6062\u5FA9\u767B\u5165\uFF0C\u8ACB\u78BA\u8A8D\u9023\u7DDA\u5F8C\u91CD\u65B0\u6574\u7406\u6216\u91CD\u65B0\u767B\u5165\u3002");
+      }
+      const profile = data?.user ? await readProfile(data.user.id) : null;
+      if (!profile) await endSession().catch(() => {
+      });
+      return profile;
+    },
     async readRecordDraft(draft) {
       const query = db.from(draftTable(draft)).select("body,revision");
       const { data, error } = await recordDraftQuery(query, draft).maybeSingle();
@@ -22790,25 +22842,18 @@ function createOjtBackend(createClient2, config) {
         refresh_token: session.refresh_token
       });
       if (error || !data.user) throw new Error("\u7121\u6CD5\u5EFA\u7ACB\u767B\u5165\u5DE5\u4F5C\u968E\u6BB5\u3002");
-      const { data: profile, error: profileError } = await db.from("ojt_profiles").select("user_id, account, role, display_name, trainee_id, instructor_id, enabled, must_change_password").eq("user_id", data.user.id).single();
-      if (profileError || !profile?.enabled) {
-        await db.auth.signOut({ scope: "local" });
-        throw new Error("\u627E\u4E0D\u5230\u6709\u6548\u7684 OJT \u5E33\u865F\u3002");
-      }
-      return publicProfile(profile);
+      const profile = await readProfile(data.user.id);
+      if (!profile) throw new Error("\u627E\u4E0D\u5230\u6709\u6548\u7684 OJT \u5E33\u865F\u3002");
+      return profile;
     },
     async changePassword(password, next) {
       const { data, error } = await db.auth.getSession();
       if (error || !data.session) throw new Error("\u8ACB\u91CD\u65B0\u767B\u5165\u3002");
       await authenticate({ action: "change-password", password, next }, data.session);
-      await db.auth.signOut({ scope: "local" });
+      await endSession().catch(() => {
+      });
     },
-    async signOut() {
-      raw = void 0;
-      baseline = void 0;
-      const { error } = await db.auth.signOut({ scope: "local" });
-      if (error) throw new Error("\u7121\u6CD5\u767B\u51FA\uFF0C\u8ACB\u91CD\u65B0\u6574\u7406\u9801\u9762\u3002");
-    },
+    signOut: endSession,
     async readState(profile, defaults) {
       if (!profile?.passwordChanged) throw new Error("\u8ACB\u5148\u5B8C\u6210\u9996\u6B21\u5BC6\u78BC\u8B8A\u66F4\u3002");
       const order = {
@@ -25022,6 +25067,35 @@ function bindAllEvents() {
     refreshAllViews();
     showToast(isAdministrator() ? "\u6B61\u8FCE\u56DE\u4F86\uFF0C\u7BA1\u7406\u8005" : `\u6B61\u8FCE\u56DE\u4F86\uFF0C${user.initials} ${user.name}`, "success");
   }
+  async function acceptLogin(user) {
+    if (!user.passwordChanged) {
+      pendingPasswordUser = user;
+      closeModal("login-modal");
+      openPasswordForm();
+      return;
+    }
+    await completeLogin(user);
+  }
+  async function resumeLogin() {
+    if (new URLSearchParams(location.search).get("activation") === "1" || !backend.hasStoredSession()) return;
+    const submit = document.querySelector('#form-login [type="submit"]');
+    const label = submit.textContent;
+    const error = document.getElementById("login-error");
+    authenticating = true;
+    submit.disabled = true;
+    submit.textContent = "\u6B63\u5728\u6062\u5FA9\u767B\u5165\u2026";
+    try {
+      const user = await backend.restoreSession();
+      if (user) await acceptLogin(user);
+    } catch (err) {
+      error.textContent = err.message;
+      error.classList.remove("hidden");
+    } finally {
+      submit.textContent = label;
+      submit.disabled = false;
+      authenticating = false;
+    }
+  }
   function openPasswordForm() {
     const firstLogin = Boolean(pendingPasswordUser);
     document.getElementById("form-password").reset();
@@ -25079,13 +25153,7 @@ function bindAllEvents() {
     try {
       const user = await backend.signIn(formatLoginAccount(loginInitials.value), document.getElementById("login-password").value);
       form.reset();
-      if (!user.passwordChanged) {
-        pendingPasswordUser = user;
-        closeModal("login-modal");
-        openPasswordForm();
-      } else {
-        await completeLogin(user);
-      }
+      await acceptLogin(user);
     } catch (error) {
       errEl.textContent = error.message;
       errEl.classList.remove("hidden");
@@ -25100,7 +25168,8 @@ function bindAllEvents() {
     currentUser = null;
     appState = emptyState();
     committedState = structuredClone(appState);
-    backend.signOut().catch(() => {
+    authenticating = true;
+    const logout = backend.signOut().catch(() => {
     });
     document.querySelectorAll('[role="dialog"]').forEach((dialog) => closeModal(dialog.id));
     pendingRestoreData = null;
@@ -25116,6 +25185,8 @@ function bindAllEvents() {
     uiState.userSort = { key: "", direction: 1 };
     switchTab("trainees");
     refreshAllViews();
+    await logout;
+    authenticating = false;
   });
   document.getElementById("btn-open-password").addEventListener("click", () => {
     if (currentUser) openPasswordForm();
@@ -26702,6 +26773,7 @@ function bindAllEvents() {
     refreshAllViews();
     showToast(`\u6559\u5B98\u72C0\u614B\u5DF2\u66F4\u65B0\u70BA\u300C${inst.status}\u300D`, "success");
   });
+  void resumeLogin();
 }
 bindAllEvents();
 refreshAllViews();

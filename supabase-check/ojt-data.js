@@ -123,8 +123,27 @@ function preserveTrainingCycles(before, after) {
 
 export function createOjtBackend(createClient, config) {
   const { url, publicKey } = config;
+  const storagePrefix = `ojt-auth-${new URL(url).hostname}`;
+  const tabKey = `${storagePrefix}-tab`;
+  let storageKey = storagePrefix;
+  let storage;
+  try {
+    const tabStorage = window.sessionStorage;
+    const tabId = tabStorage.getItem(tabKey) || crypto.randomUUID();
+    tabStorage.setItem(tabKey, tabId);
+    // The SDK uses the storage key for cross-tab broadcasts as well.
+    storageKey = `${storagePrefix}-${tabId}`;
+    if (tabStorage.getItem(`${storageKey}-logout`)) {
+      tabStorage.removeItem(storageKey);
+      tabStorage.removeItem(`${storageKey}-logout`);
+    }
+    storage = tabStorage;
+  } catch {
+    // The client can still sign in with an in-memory session.
+  }
+  const logoutKey = `${storageKey}-logout`;
   const db = createClient(url, publicKey, {
-    auth: { persistSession: false, autoRefreshToken: true, detectSessionInUrl: false }
+    auth: { storage, storageKey, persistSession: Boolean(storage), autoRefreshToken: true, detectSessionInUrl: false }
   });
 
   let raw;
@@ -170,7 +189,49 @@ export function createOjtBackend(createClient, config) {
   const recordDraftQuery = (query, draft) => query.eq('owner_id', draft.ownerId)
     .eq('trainee_id', draft.traineeId).eq('record_scope', scopeFor(draft));
 
+  async function readProfile(userId) {
+    const { data: profile, error } = await db.from('ojt_profiles')
+      .select('user_id, account, role, display_name, trainee_id, instructor_id, enabled, must_change_password')
+      .eq('user_id', userId).single();
+    if (error?.code === 'PGRST116' || error?.code === '42501') return null;
+    if (error) throw new Error('無法確認 OJT 帳號，請確認連線後再試。');
+    return profile?.enabled ? publicProfile(profile) : null;
+  }
+
+  async function endSession() {
+    raw = undefined;
+    baseline = undefined;
+    // A reload during logout must not resume a session the user just ended.
+    try {
+      storage?.setItem(logoutKey, '1');
+    } catch {
+      storage?.removeItem(storageKey);
+    }
+    try {
+      const { error } = await db.auth.signOut({ scope: 'local' });
+      if (error) throw error;
+    } finally {
+      storage?.removeItem(storageKey);
+      storage?.removeItem(logoutKey);
+    }
+  }
+
   return {
+    hasStoredSession() {
+      return Boolean(storage?.getItem(storageKey));
+    },
+
+    async restoreSession() {
+      const { data, error } = await db.auth.getUser();
+      if (error && ![401, 403].includes(error.status) && error.name !== 'AuthSessionMissingError'
+          && !['bad_jwt', 'session_not_found', 'refresh_token_not_found', 'refresh_token_already_used', 'user_not_found'].includes(error.code)) {
+        throw new Error('無法恢復登入，請確認連線後重新整理或重新登入。');
+      }
+      const profile = data?.user ? await readProfile(data.user.id) : null;
+      if (!profile) await endSession().catch(() => {});
+      return profile;
+    },
+
     async readRecordDraft(draft) {
       const query = db.from(draftTable(draft)).select('body,revision');
       const { data, error } = await recordDraftQuery(query, draft).maybeSingle();
@@ -213,29 +274,19 @@ export function createOjtBackend(createClient, config) {
       });
       if (error || !data.user) throw new Error('無法建立登入工作階段。');
 
-      const { data: profile, error: profileError } = await db.from('ojt_profiles')
-        .select('user_id, account, role, display_name, trainee_id, instructor_id, enabled, must_change_password')
-        .eq('user_id', data.user.id).single();
-      if (profileError || !profile?.enabled) {
-        await db.auth.signOut({ scope: 'local' });
-        throw new Error('找不到有效的 OJT 帳號。');
-      }
-      return publicProfile(profile);
+      const profile = await readProfile(data.user.id);
+      if (!profile) throw new Error('找不到有效的 OJT 帳號。');
+      return profile;
     },
 
     async changePassword(password, next) {
       const { data, error } = await db.auth.getSession();
       if (error || !data.session) throw new Error('請重新登入。');
       await authenticate({ action: 'change-password', password, next }, data.session);
-      await db.auth.signOut({ scope: 'local' });
+      await endSession().catch(() => {});
     },
 
-    async signOut() {
-      raw = undefined;
-      baseline = undefined;
-      const { error } = await db.auth.signOut({ scope: 'local' });
-      if (error) throw new Error('無法登出，請重新整理頁面。');
-    },
+    signOut: endSession,
 
     async readState(profile, defaults) {
       if (!profile?.passwordChanged) throw new Error('請先完成首次密碼變更。');

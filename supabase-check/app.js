@@ -1,5 +1,5 @@
 import { createClient } from './sdk.js';
-import { createOjtBackend } from './ojt-data.js?v=event-notes-1';
+import { createOjtBackend } from './ojt-data.js?v=tab-login-1';
 const projectConfig = await fetch(new URL('./project.json', import.meta.url)).then(response => {
   if (!response.ok) throw new Error('無法讀取 OJT 專案設定。');
   return response.json();
@@ -2367,6 +2367,37 @@ const backend = createOjtBackend(createClient, projectConfig);
         showToast(isAdministrator() ? '歡迎回來，管理者' : `歡迎回來，${user.initials} ${user.name}`, 'success');
       }
 
+      async function acceptLogin(user) {
+        if (!user.passwordChanged) {
+          pendingPasswordUser = user;
+          closeModal('login-modal');
+          openPasswordForm();
+          return;
+        }
+        await completeLogin(user);
+      }
+
+      async function resumeLogin() {
+        if (new URLSearchParams(location.search).get('activation') === '1' || !backend.hasStoredSession()) return;
+        const submit = document.querySelector('#form-login [type="submit"]');
+        const label = submit.textContent;
+        const error = document.getElementById('login-error');
+        authenticating = true;
+        submit.disabled = true;
+        submit.textContent = '正在恢復登入…';
+        try {
+          const user = await backend.restoreSession();
+          if (user) await acceptLogin(user);
+        } catch (err) {
+          error.textContent = err.message;
+          error.classList.remove('hidden');
+        } finally {
+          submit.textContent = label;
+          submit.disabled = false;
+          authenticating = false;
+        }
+      }
+
       function openPasswordForm() {
         const firstLogin = Boolean(pendingPasswordUser);
         document.getElementById('form-password').reset();
@@ -2426,13 +2457,7 @@ const backend = createOjtBackend(createClient, projectConfig);
         try {
           const user = await backend.signIn(formatLoginAccount(loginInitials.value), document.getElementById('login-password').value);
           form.reset();
-          if (!user.passwordChanged) {
-            pendingPasswordUser = user;
-            closeModal('login-modal');
-            openPasswordForm();
-          } else {
-            await completeLogin(user);
-          }
+          await acceptLogin(user);
         } catch (error) {
           errEl.textContent = error.message;
           errEl.classList.remove('hidden');
@@ -2447,7 +2472,8 @@ const backend = createOjtBackend(createClient, projectConfig);
         currentUser = null;
         appState = emptyState();
         committedState = structuredClone(appState);
-        backend.signOut().catch(() => {});
+        authenticating = true;
+        const logout = backend.signOut().catch(() => {});
         document.querySelectorAll('[role="dialog"]').forEach(dialog => closeModal(dialog.id));
         pendingRestoreData = null;
         pendingDeleteTarget = null;
@@ -2462,6 +2488,8 @@ const backend = createOjtBackend(createClient, projectConfig);
         uiState.userSort = { key: '', direction: 1 };
         switchTab('trainees');
         refreshAllViews();
+        await logout;
+        authenticating = false;
       });
 
       document.getElementById('btn-open-password').addEventListener('click', () => {
@@ -4154,6 +4182,7 @@ const backend = createOjtBackend(createClient, projectConfig);
         refreshAllViews();
         showToast(`教官狀態已更新為「${inst.status}」`, 'success');
       });
+      void resumeLogin();
     }
 
     bindAllEvents();
