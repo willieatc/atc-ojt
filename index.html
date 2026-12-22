@@ -1184,6 +1184,10 @@ https://github.com/nodeca/pako/blob/main/LICENSE
           <label for="ee-date" class="block text-xs font-medium text-[#5C534A] mb-1">預定／完成日期</label>
           <input id="ee-date" type="date" required class="w-full px-3 py-2 text-xs rounded-xl border border-[#D8D1C5] bg-white" />
         </div>
+        <div>
+          <label for="ee-note" class="block text-xs font-medium text-[#5C534A] mb-1">備註</label>
+          <textarea id="ee-note" rows="2" class="w-full px-3 py-2 text-xs rounded-xl border border-[#D8D1C5] bg-white"></textarea>
+        </div>
         <div class="flex items-center justify-between rounded-xl border border-[#E5E0D6] bg-[#FAF8F3] px-3.5 py-2.5">
           <span class="text-xs font-medium text-[#2D2620]">行程狀態</span>
           <button type="button" id="btn-ee-status-pill" data-completed="false"
@@ -1262,6 +1266,11 @@ https://github.com/nodeca/pako/blob/main/LICENSE
               <input type="date" data-batch-date="custom" class="px-2.5 py-1 text-xs rounded-lg border border-[#D8D1C5] bg-white" />
             </div>
           </div>
+        </div>
+
+        <div>
+          <label for="batch-event-note" class="block text-xs font-medium text-[#5C534A] mb-1">共用備註</label>
+          <textarea id="batch-event-note" rows="2" placeholder="留空保留原有備註" class="w-full px-3 py-2 text-xs rounded-xl border border-[#D8D1C5] bg-white"></textarea>
         </div>
 
         <div class="flex justify-end gap-2 pt-2 border-t border-[#ECE7DD]">
@@ -22400,7 +22409,7 @@ function shouldShowDeprecationWarning() {
 }
 if (shouldShowDeprecationWarning()) console.warn("\u26A0\uFE0F  Node.js 20 and below are deprecated and will no longer be supported in future versions of @supabase/supabase-js. Please upgrade to Node.js 22 or later. For more information, visit: https://github.com/orgs/supabase/discussions/45715");
 
-// ojt-writes.js?v=training-rounds-1
+// ojt-writes.js?v=event-notes-1
 var tables = {
   trainees: ["ojt_trainees", "id"],
   instructors: ["ojt_instructors", "id"],
@@ -22509,7 +22518,8 @@ function serialize2(state, raw, actor, preserveAuthors) {
         event_key: key,
         label: event.label,
         event_date: event.date,
-        completed: Boolean(event.completed)
+        completed: Boolean(event.completed),
+        notes: event.note?.trim() || ""
       });
     }
   }
@@ -22577,7 +22587,7 @@ function applyOjtChanges(raw, changes) {
   return next;
 }
 
-// ojt-data.js?v=restart-round-1
+// ojt-data.js?v=event-notes-1
 var sources = {
   trainees: "ojt_trainees",
   instructors: "ojt_instructors",
@@ -22661,7 +22671,8 @@ function projectOjtState(rows, defaults = {}) {
       trainee.exams[row.event_key] = {
         label: row.label,
         date: row.event_date,
-        completed: row.completed
+        completed: row.completed,
+        note: row.notes || ""
       };
     }
   }
@@ -23219,6 +23230,7 @@ function renderMergedCalendar() {
       const statusLabel = ex.completed ? "\u5DF2\u5B8C\u6210" : overdue ? "\u5DF2\u903E\u671F" : "\u5DF2\u6392\u5B9A";
       return `<button type="button" ${canEdit ? `data-cal-edit-exam="${ex.trainee.id}|${ex.key}"` : ""}
             data-cal-exam-tip="${escapeHTML(`${statusLabel}|${ex.date}|${ex.label}|${ex.trainee.initials} ${ex.trainee.name}\uFF08${ex.trainee.cohort || ""}\uFF09`)}"
+            ${ex.note?.trim() ? `data-cal-exam-note="${escapeHTML(ex.note.trim())}"` : ""}
             class="pointer-events-auto w-full text-left px-1.5 py-0.5 rounded border text-[10px] font-medium truncate leading-tight ${cls} ${canEdit ? "hover:opacity-85 cursor-pointer" : "cursor-default"}">
             <span>${icon}</span> <span>${escapeHTML(ex.trainee.initials)}\xB7${escapeHTML(shortTitle)}</span>
           </button>`;
@@ -23488,6 +23500,14 @@ function renderTraineesGrid() {
   }
   grid.innerHTML = filtered.map((tr) => renderTraineeCard(tr)).join("");
 }
+function renderRosterCardNote(value) {
+  const note = value?.trim();
+  return note ? `<p data-roster-card-note class="break-words text-xs text-[#5C534A] line-clamp-2">${escapeHTML(note)}</p>` : "";
+}
+function renderEventNote(value) {
+  const note = value?.trim();
+  return note ? `<p data-event-note class="whitespace-pre-wrap break-words text-[11px] text-[#5C534A]">\u5099\u8A3B\uFF1A${escapeHTML(note)}</p>` : "";
+}
 function renderTraineeCard(tr, archived = false) {
   const statusColors = !archived ? "bg-[#EEF3EF] text-[#2E5238]" : tr.status === "\u9000\u8A13" ? "bg-[#FCF4F2] text-[#8C372C]" : "bg-[#EFECE6] text-[#5C534A]";
   const assignBadges = (tr.assignments || []).map((a) => {
@@ -23523,7 +23543,7 @@ function renderTraineeCard(tr, archived = false) {
               ${assignBadges || '<span class="text-[11px] text-[#9A948B]">\u5C1A\u672A\u6307\u6D3E\u6307\u5C0E\u6559\u5B98</span>'}
             </div>
 
-            <p class="text-xs text-[#5C534A] line-clamp-2 min-h-[2.25rem]">${escapeHTML(tr.note || "\u5C1A\u7121\u8A13\u7DF4\u5099\u8A3B")}</p>
+            ${renderRosterCardNote(tr.note)}
           </div>
 
           <div class="space-y-1 pt-3 border-t border-[#EFECE5] text-[11px] text-[#6B6156]">
@@ -23611,7 +23631,7 @@ function renderInstructorCard(inst, archived = false) {
             <div class="flex flex-wrap gap-1.5 min-h-[1.5rem]">
               ${badges || '<span class="text-[11px] text-[#9A948B]">\u76EE\u524D\u672A\u5206\u914D\u6307\u5C0E\u5B78\u54E1</span>'}
             </div>
-            <p class="text-xs text-[#5C534A] line-clamp-2 min-h-[1.75rem]">${escapeHTML(inst.note || "\u5C1A\u7121\u8CC7\u683C\u5099\u8A3B")}</p>
+            ${renderRosterCardNote(inst.note)}
           </div>
           <div class="pt-2 border-t border-[#EFECE5] text-[11px] text-[#6B6156]">
             ${archived ? "\u6307\u6D3E\u5B78\u54E1" : "\u6307\u5C0E\u4E2D"} <span class="font-mono font-semibold text-[#2D2620]">${assignedTrainees.length}</span> \u4F4D
@@ -23778,12 +23798,15 @@ function openTraineeDetailModal(traineeId) {
   const examEntries = Object.entries(tr.exams || {});
   const canManageExams = isAdminLike() && !locked;
   const examsHtml = examEntries.length ? examEntries.map(([k, ex]) => `
-            <div class="flex items-start justify-between gap-3 py-1 text-xs">
-              <div class="flex items-start gap-1.5 min-w-0">
-                ${canManageExams ? `<button type="button" data-toggle-exam-complete="${tr.id}|${k}" title="\u9EDE\u64CA\u5207\u63DB\u5B8C\u6210\uFF0F\u5DF2\u6392\u5B9A\u72C0\u614B" class="w-4 h-4 rounded border flex items-center justify-center text-[10px] shrink-0 ${ex.completed ? "bg-[#46664E] border-[#46664E] text-white" : "bg-white border-[#C8BFB0] text-[#7A5438]"}">${ex.completed ? "\u2713" : "\u2605"}</button>` : `<span class="shrink-0">${ex.completed ? "\u2713" : "\u2605"}</span>`}
-                <span class="min-w-0 break-words ${canManageExams ? "cursor-pointer hover:text-[#7A5438] hover:underline" : ""}" ${canManageExams ? `data-cal-edit-exam="${tr.id}|${k}"` : ""}>${escapeHTML(ex.label)}</span>
+            <div class="py-1">
+              <div class="flex items-start justify-between gap-3 text-xs">
+                <div class="flex items-start gap-1.5 min-w-0">
+                  ${canManageExams ? `<button type="button" data-toggle-exam-complete="${tr.id}|${k}" title="\u9EDE\u64CA\u5207\u63DB\u5B8C\u6210\uFF0F\u5DF2\u6392\u5B9A\u72C0\u614B" class="w-4 h-4 rounded border flex items-center justify-center text-[10px] shrink-0 ${ex.completed ? "bg-[#46664E] border-[#46664E] text-white" : "bg-white border-[#C8BFB0] text-[#7A5438]"}">${ex.completed ? "\u2713" : "\u2605"}</button>` : `<span class="shrink-0">${ex.completed ? "\u2713" : "\u2605"}</span>`}
+                  <span class="min-w-0 break-words ${canManageExams ? "cursor-pointer hover:text-[#7A5438] hover:underline" : ""}" ${canManageExams ? `data-cal-edit-exam="${tr.id}|${k}"` : ""}>${escapeHTML(ex.label)}</span>
+                </div>
+                <span class="font-mono text-[#6B6156] shrink-0">${escapeHTML(ex.date)}</span>
               </div>
-              <span class="font-mono text-[#6B6156] shrink-0">${escapeHTML(ex.date)}</span>
+              ${renderEventNote(ex.note)}
             </div>`).join("") : '<div class="text-[11px] text-[#9A948B]">\u5C1A\u7121\u6AA2\u5B9A\u6392\u7A0B</div>';
   const trainings = traineeDetailTrainings(tr);
   document.getElementById("td-info-cards").innerHTML = `
@@ -24671,11 +24694,13 @@ function openInstructorDetailModal(instructorId) {
 }
 function openExamEditModal(traineeId = "", examKey = "", selectedDate = "") {
   if (!isAdminLike()) return;
+  document.getElementById("calendar-exam-tooltip").classList.add("hidden");
   const activeTrainees = appState.trainees.filter((t) => !isHistoryTraineeStatus(t.status));
   const sel = document.getElementById("ee-trainee-select");
   sel.replaceChildren(new Option("\u8ACB\u9078\u64C7\u5B78\u54E1", ""), ...activeTrainees.map((t) => new Option(`${t.initials} ${t.name}`, t.id)));
   const tr = traineeId ? appState.trainees.find((t) => t.id === traineeId) : null;
   const existingExam = tr && examKey ? tr.exams?.[examKey] : null;
+  document.getElementById("ee-note").value = existingExam?.note || "";
   document.getElementById("form-exam-edit").classList.remove("hidden");
   document.getElementById("form-exam-batch").classList.add("hidden");
   if (existingExam) {
@@ -25188,9 +25213,13 @@ function bindAllEvents() {
     examTooltip.classList.add("hidden");
     openExamEditModal("", "", addButton.dataset.calAddExam);
   });
-  calGrid.addEventListener("mouseover", (e) => {
-    const target = e.target.closest("[data-cal-exam-tip]");
-    if (!target) return;
+  function positionExamTooltip(x, y) {
+    const left = Math.min(window.innerWidth - examTooltip.offsetWidth - 8, x + 12);
+    const top = Math.min(window.innerHeight - examTooltip.offsetHeight - 8, y + 12);
+    examTooltip.style.left = `${Math.max(8, left)}px`;
+    examTooltip.style.top = `${Math.max(8, top)}px`;
+  }
+  function showExamTooltip(target, x, y) {
     const [statusLabel, date, label, traineeInfo] = target.dataset.calExamTip.split("|");
     const badgeCls = statusLabel === "\u5DF2\u5B8C\u6210" ? "bg-[#EEF3EF] text-[#2E5238]" : statusLabel === "\u5DF2\u903E\u671F" ? "bg-[#FCF4F2] text-[#8C372C]" : "bg-[#FAF3E8] text-[#7A5438]";
     examTooltip.innerHTML = `
@@ -25199,15 +25228,26 @@ function bindAllEvents() {
             <span class="font-mono text-[11px] text-[#7B7166]">${escapeHTML(date)}</span>
           </div>
           <div class="font-semibold text-[#2D2620]">${escapeHTML(label)}</div>
-          <div class="text-[11px] text-[#5C534A]">\u5B78\u54E1\uFF1A${escapeHTML(traineeInfo)}</div>`;
+          <div class="text-[11px] text-[#5C534A]">\u5B78\u54E1\uFF1A${escapeHTML(traineeInfo)}</div>
+          ${renderEventNote(target.dataset.calExamNote)}`;
     examTooltip.classList.remove("hidden");
+    positionExamTooltip(x, y);
+  }
+  calGrid.addEventListener("mouseover", (e) => {
+    const target = e.target.closest("[data-cal-exam-tip]");
+    if (target) showExamTooltip(target, e.clientX, e.clientY);
+  });
+  calGrid.addEventListener("focusin", (e) => {
+    const target = e.target.closest("[data-cal-exam-tip]");
+    if (!target || !target.matches(":focus-visible")) return;
+    const rect = target.getBoundingClientRect();
+    showExamTooltip(target, rect.left, rect.bottom);
+  });
+  calGrid.addEventListener("focusout", (e) => {
+    if (e.target.closest("[data-cal-exam-tip]")) examTooltip.classList.add("hidden");
   });
   calGrid.addEventListener("mousemove", (e) => {
-    if (examTooltip.classList.contains("hidden")) return;
-    const x = Math.min(window.innerWidth - 280, e.clientX + 12);
-    const y = Math.min(window.innerHeight - 110, e.clientY + 12);
-    examTooltip.style.left = `${Math.max(8, x)}px`;
-    examTooltip.style.top = `${Math.max(8, y)}px`;
+    if (!examTooltip.classList.contains("hidden")) positionExamTooltip(e.clientX, e.clientY);
   });
   calGrid.addEventListener("mouseout", (e) => {
     if (e.target.closest("[data-cal-exam-tip]")) {
@@ -25240,11 +25280,15 @@ function bindAllEvents() {
     tr.exams[key] = {
       label,
       date: document.getElementById("ee-date").value,
+      note: document.getElementById("ee-note").value.trim(),
       completed: document.getElementById("btn-ee-status-pill").dataset.completed === "true"
     };
     if (!await saveState()) return;
     closeModal("modal-exam-edit");
     refreshAllViews();
+    if (!document.getElementById("modal-trainee-detail").classList.contains("hidden")) {
+      openTraineeDetailModal(uiState.selectedTraineeId);
+    }
     showToast("\u884C\u7A0B\u6392\u7A0B\u5DF2\u5132\u5B58", "success");
   });
   document.getElementById("btn-ee-delete").addEventListener("click", async () => {
@@ -25293,6 +25337,7 @@ function bindAllEvents() {
       missingDate.focus();
       return;
     }
+    const batchNote = document.getElementById("batch-event-note").value.trim();
     let appliedCount = 0;
     selectedItems.forEach((chk) => {
       const itemKey = chk.dataset.batchItem;
@@ -25304,7 +25349,12 @@ function bindAllEvents() {
         const tr = appState.trainees.find((t) => t.id === tid);
         if (!tr) return;
         tr.exams = tr.exams || {};
-        tr.exams[saveKey] = { label, date: dateVal, completed: document.getElementById("btn-batch-status").getAttribute("aria-checked") === "true" };
+        tr.exams[saveKey] = {
+          label,
+          date: dateVal,
+          note: batchNote || tr.exams[saveKey]?.note || "",
+          completed: document.getElementById("btn-batch-status").getAttribute("aria-checked") === "true"
+        };
         appliedCount++;
       });
     });

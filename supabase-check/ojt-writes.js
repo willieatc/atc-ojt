@@ -80,7 +80,7 @@ function serialize(state, raw, actor, preserveAuthors) {
     for (const [key, event] of Object.entries(trainee.exams || {})) {
       rows.events.push({
         trainee_id: trainee.id, event_key: key, label: event.label,
-        event_date: event.date, completed: Boolean(event.completed)
+        event_date: event.date, completed: Boolean(event.completed), notes: event.note?.trim() || ''
       });
     }
   }

@@ -1,5 +1,5 @@
 import { createClient } from './sdk.js';
-import { createOjtBackend } from './ojt-data.js?v=restart-round-1';
+import { createOjtBackend } from './ojt-data.js?v=event-notes-1';
 const projectConfig = await fetch(new URL('./project.json', import.meta.url)).then(response => {
   if (!response.ok) throw new Error('無法讀取 OJT 專案設定。');
   return response.json();
@@ -392,6 +392,7 @@ const backend = createOjtBackend(createClient, projectConfig);
           const statusLabel = ex.completed ? '已完成' : overdue ? '已逾期' : '已排定';
           return `<button type="button" ${canEdit ? `data-cal-edit-exam="${ex.trainee.id}|${ex.key}"` : ''}
             data-cal-exam-tip="${escapeHTML(`${statusLabel}|${ex.date}|${ex.label}|${ex.trainee.initials} ${ex.trainee.name}（${ex.trainee.cohort || ''}）`)}"
+            ${ex.note?.trim() ? `data-cal-exam-note="${escapeHTML(ex.note.trim())}"` : ''}
             class="pointer-events-auto w-full text-left px-1.5 py-0.5 rounded border text-[10px] font-medium truncate leading-tight ${cls} ${canEdit ? 'hover:opacity-85 cursor-pointer' : 'cursor-default'}">
             <span>${icon}</span> <span>${escapeHTML(ex.trainee.initials)}·${escapeHTML(shortTitle)}</span>
           </button>`;
@@ -711,6 +712,16 @@ const backend = createOjtBackend(createClient, projectConfig);
       grid.innerHTML = filtered.map(tr => renderTraineeCard(tr)).join('');
     }
 
+    function renderRosterCardNote(value) {
+      const note = value?.trim();
+      return note ? `<p data-roster-card-note class="break-words text-xs text-[#5C534A] line-clamp-2">${escapeHTML(note)}</p>` : '';
+    }
+
+    function renderEventNote(value) {
+      const note = value?.trim();
+      return note ? `<p data-event-note class="whitespace-pre-wrap break-words text-[11px] text-[#5C534A]">備註：${escapeHTML(note)}</p>` : '';
+    }
+
     function renderTraineeCard(tr, archived = false) {
 
       const statusColors = !archived ? 'bg-[#EEF3EF] text-[#2E5238]' :
@@ -751,7 +762,7 @@ const backend = createOjtBackend(createClient, projectConfig);
               ${assignBadges || '<span class="text-[11px] text-[#9A948B]">尚未指派指導教官</span>'}
             </div>
 
-            <p class="text-xs text-[#5C534A] line-clamp-2 min-h-[2.25rem]">${escapeHTML(tr.note || '尚無訓練備註')}</p>
+            ${renderRosterCardNote(tr.note)}
           </div>
 
           <div class="space-y-1 pt-3 border-t border-[#EFECE5] text-[11px] text-[#6B6156]">
@@ -864,7 +875,7 @@ const backend = createOjtBackend(createClient, projectConfig);
             <div class="flex flex-wrap gap-1.5 min-h-[1.5rem]">
               ${badges || '<span class="text-[11px] text-[#9A948B]">目前未分配指導學員</span>'}
             </div>
-            <p class="text-xs text-[#5C534A] line-clamp-2 min-h-[1.75rem]">${escapeHTML(inst.note || '尚無資格備註')}</p>
+            ${renderRosterCardNote(inst.note)}
           </div>
           <div class="pt-2 border-t border-[#EFECE5] text-[11px] text-[#6B6156]">
             ${archived ? '指派學員' : '指導中'} <span class="font-mono font-semibold text-[#2D2620]">${assignedTrainees.length}</span> 位
@@ -1053,14 +1064,17 @@ const backend = createOjtBackend(createClient, projectConfig);
       const canManageExams = isAdminLike() && !locked;
       const examsHtml = examEntries.length
         ? examEntries.map(([k, ex]) => `
-            <div class="flex items-start justify-between gap-3 py-1 text-xs">
-              <div class="flex items-start gap-1.5 min-w-0">
-                ${canManageExams
-                  ? `<button type="button" data-toggle-exam-complete="${tr.id}|${k}" title="點擊切換完成／已排定狀態" class="w-4 h-4 rounded border flex items-center justify-center text-[10px] shrink-0 ${ex.completed ? 'bg-[#46664E] border-[#46664E] text-white' : 'bg-white border-[#C8BFB0] text-[#7A5438]'}">${ex.completed ? '✓' : '★'}</button>`
-                  : `<span class="shrink-0">${ex.completed ? '✓' : '★'}</span>`}
-                <span class="min-w-0 break-words ${canManageExams ? 'cursor-pointer hover:text-[#7A5438] hover:underline' : ''}" ${canManageExams ? `data-cal-edit-exam="${tr.id}|${k}"` : ''}>${escapeHTML(ex.label)}</span>
+            <div class="py-1">
+              <div class="flex items-start justify-between gap-3 text-xs">
+                <div class="flex items-start gap-1.5 min-w-0">
+                  ${canManageExams
+                    ? `<button type="button" data-toggle-exam-complete="${tr.id}|${k}" title="點擊切換完成／已排定狀態" class="w-4 h-4 rounded border flex items-center justify-center text-[10px] shrink-0 ${ex.completed ? 'bg-[#46664E] border-[#46664E] text-white' : 'bg-white border-[#C8BFB0] text-[#7A5438]'}">${ex.completed ? '✓' : '★'}</button>`
+                    : `<span class="shrink-0">${ex.completed ? '✓' : '★'}</span>`}
+                  <span class="min-w-0 break-words ${canManageExams ? 'cursor-pointer hover:text-[#7A5438] hover:underline' : ''}" ${canManageExams ? `data-cal-edit-exam="${tr.id}|${k}"` : ''}>${escapeHTML(ex.label)}</span>
+                </div>
+                <span class="font-mono text-[#6B6156] shrink-0">${escapeHTML(ex.date)}</span>
               </div>
-              <span class="font-mono text-[#6B6156] shrink-0">${escapeHTML(ex.date)}</span>
+              ${renderEventNote(ex.note)}
             </div>`).join('')
         : '<div class="text-[11px] text-[#9A948B]">尚無檢定排程</div>';
 
@@ -2000,6 +2014,7 @@ const backend = createOjtBackend(createClient, projectConfig);
 
     function openExamEditModal(traineeId = '', examKey = '', selectedDate = '') {
       if (!isAdminLike()) return;
+      document.getElementById('calendar-exam-tooltip').classList.add('hidden');
       const activeTrainees = appState.trainees.filter(t => !isHistoryTraineeStatus(t.status));
       const sel = document.getElementById('ee-trainee-select');
       sel.replaceChildren(new Option('請選擇學員', ''), ...activeTrainees.map(t => new Option(`${t.initials} ${t.name}`, t.id)));
@@ -2007,6 +2022,7 @@ const backend = createOjtBackend(createClient, projectConfig);
       const tr = traineeId ? appState.trainees.find(t => t.id === traineeId) : null;
       const existingExam = tr && examKey ? tr.exams?.[examKey] : null;
 
+      document.getElementById('ee-note').value = existingExam?.note || '';
       document.getElementById('form-exam-edit').classList.remove('hidden');
       document.getElementById('form-exam-batch').classList.add('hidden');
       if (existingExam) {
@@ -2552,9 +2568,13 @@ const backend = createOjtBackend(createClient, projectConfig);
         examTooltip.classList.add('hidden');
         openExamEditModal('', '', addButton.dataset.calAddExam);
       });
-      calGrid.addEventListener('mouseover', e => {
-        const target = e.target.closest('[data-cal-exam-tip]');
-        if (!target) return;
+      function positionExamTooltip(x, y) {
+        const left = Math.min(window.innerWidth - examTooltip.offsetWidth - 8, x + 12);
+        const top = Math.min(window.innerHeight - examTooltip.offsetHeight - 8, y + 12);
+        examTooltip.style.left = `${Math.max(8, left)}px`;
+        examTooltip.style.top = `${Math.max(8, top)}px`;
+      }
+      function showExamTooltip(target, x, y) {
         const [statusLabel, date, label, traineeInfo] = target.dataset.calExamTip.split('|');
         const badgeCls = statusLabel === '已完成'
           ? 'bg-[#EEF3EF] text-[#2E5238]'
@@ -2567,15 +2587,26 @@ const backend = createOjtBackend(createClient, projectConfig);
             <span class="font-mono text-[11px] text-[#7B7166]">${escapeHTML(date)}</span>
           </div>
           <div class="font-semibold text-[#2D2620]">${escapeHTML(label)}</div>
-          <div class="text-[11px] text-[#5C534A]">學員：${escapeHTML(traineeInfo)}</div>`;
+          <div class="text-[11px] text-[#5C534A]">學員：${escapeHTML(traineeInfo)}</div>
+          ${renderEventNote(target.dataset.calExamNote)}`;
         examTooltip.classList.remove('hidden');
+        positionExamTooltip(x, y);
+      }
+      calGrid.addEventListener('mouseover', e => {
+        const target = e.target.closest('[data-cal-exam-tip]');
+        if (target) showExamTooltip(target, e.clientX, e.clientY);
+      });
+      calGrid.addEventListener('focusin', e => {
+        const target = e.target.closest('[data-cal-exam-tip]');
+        if (!target || !target.matches(':focus-visible')) return;
+        const rect = target.getBoundingClientRect();
+        showExamTooltip(target, rect.left, rect.bottom);
+      });
+      calGrid.addEventListener('focusout', e => {
+        if (e.target.closest('[data-cal-exam-tip]')) examTooltip.classList.add('hidden');
       });
       calGrid.addEventListener('mousemove', e => {
-        if (examTooltip.classList.contains('hidden')) return;
-        const x = Math.min(window.innerWidth - 280, e.clientX + 12);
-        const y = Math.min(window.innerHeight - 110, e.clientY + 12);
-        examTooltip.style.left = `${Math.max(8, x)}px`;
-        examTooltip.style.top = `${Math.max(8, y)}px`;
+        if (!examTooltip.classList.contains('hidden')) positionExamTooltip(e.clientX, e.clientY);
       });
       calGrid.addEventListener('mouseout', e => {
         if (e.target.closest('[data-cal-exam-tip]')) {
@@ -2611,11 +2642,15 @@ const backend = createOjtBackend(createClient, projectConfig);
         tr.exams[key] = {
           label,
           date: document.getElementById('ee-date').value,
+          note: document.getElementById('ee-note').value.trim(),
           completed: document.getElementById('btn-ee-status-pill').dataset.completed === 'true'
         };
         if (!await saveState()) return;
         closeModal('modal-exam-edit');
         refreshAllViews();
+        if (!document.getElementById('modal-trainee-detail').classList.contains('hidden')) {
+          openTraineeDetailModal(uiState.selectedTraineeId);
+        }
         showToast('行程排程已儲存', 'success');
       });
 
@@ -2663,6 +2698,7 @@ const backend = createOjtBackend(createClient, projectConfig);
           missingDate.focus();
           return;
         }
+        const batchNote = document.getElementById('batch-event-note').value.trim();
         let appliedCount = 0;
         selectedItems.forEach(chk => {
           const itemKey = chk.dataset.batchItem;
@@ -2676,7 +2712,11 @@ const backend = createOjtBackend(createClient, projectConfig);
             const tr = appState.trainees.find(t => t.id === tid);
             if (!tr) return;
             tr.exams = tr.exams || {};
-            tr.exams[saveKey] = { label, date: dateVal, completed: document.getElementById('btn-batch-status').getAttribute('aria-checked') === 'true' };
+            tr.exams[saveKey] = {
+              label, date: dateVal,
+              note: batchNote || tr.exams[saveKey]?.note || '',
+              completed: document.getElementById('btn-batch-status').getAttribute('aria-checked') === 'true'
+            };
             appliedCount++;
           });
         });

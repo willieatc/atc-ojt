@@ -1,4 +1,4 @@
-import { computeOjtChanges, applyOjtChanges } from './ojt-writes.js?v=training-rounds-1';
+import { computeOjtChanges, applyOjtChanges } from './ojt-writes.js?v=event-notes-1';
 
 const sources = {
   trainees: 'ojt_trainees',
@@ -87,7 +87,8 @@ export function projectOjtState(rows, defaults = {}) {
       trainee.exams[row.event_key] = {
         label: row.label,
         date: row.event_date,
-        completed: row.completed
+        completed: row.completed,
+        note: row.notes || ''
       };
     }
   }
