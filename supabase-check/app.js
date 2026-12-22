@@ -1315,9 +1315,9 @@ const backend = createOjtBackend(createClient, projectConfig);
               </td>
             </tr>
             ${form712 ? '</table><table style="width:100%;border-collapse:collapse;border:1pt solid #000;">' : ''}
-            <tr>
+            <tr data-word-approval-row>
               <td colspan="${form712 ? 1 : 7}" style="border:1pt solid #000;padding:6pt;vertical-align:top;font-size:11pt;line-height:1.4;">
-                <table style="width:100%;border-collapse:collapse;font-size:11pt;">
+                <table data-word-approval style="width:100%;border-collapse:collapse;font-size:11pt;">
                   <tr>
                     <td style="width:62%;vertical-align:top;padding-bottom:22pt;">
                       <div>協訓官</div>
@@ -1342,7 +1342,7 @@ const backend = createOjtBackend(createClient, projectConfig);
             </tr>
           </table>
 
-          <div style="margin-top:8pt;font-size:11pt;line-height:1.5;">
+          <div data-word-instructions style="margin-top:8pt;font-size:11pt;line-height:1.5;">
             <div>填表說明：</div>
             ${form712 ? `
               <div>一、本表不適用於職前訓練。</div>
@@ -1385,11 +1385,15 @@ const backend = createOjtBackend(createClient, projectConfig);
     }
 
     async function buildCounselingDocx(view) {
-      const paragraph = (element, runs) => {
+      const pageWidth = 11906;
+      const sideMargin = 790;
+      const pageTextWidth = pageWidth - 2 * sideMargin;
+      const paragraph = (element, runs, options = {}) => {
         const align = getComputedStyle(element).textAlign;
         const direction = ['center', 'right', 'justify'].includes(align) ? (align === 'justify' ? 'both' : align) : 'left';
         const points = parseFloat(element.style.minHeight || element.style.marginBottom || element.style.paddingBottom || 0);
-        return `<w:p><w:pPr><w:spacing w:after="${Math.round(points * 20)}"/><w:jc w:val="${direction}"/></w:pPr>${runs}</w:p>`;
+        const indent = options.hanging ? `<w:ind w:left="${options.hanging}" w:hanging="${options.hanging}"/>` : '';
+        return `<w:p><w:pPr>${options.keepWithNext ? '<w:keepNext/>' : ''}<w:spacing w:before="${options.before || 0}" w:after="${options.after ?? Math.round(points * 20)}"${options.line ? ` w:line="${options.line}" w:lineRule="auto"` : ''}/>${indent}<w:jc w:val="${direction}"/></w:pPr>${runs}</w:p>`;
       };
       const run = (node, parent) => {
         const style = getComputedStyle(parent);
@@ -1399,11 +1403,18 @@ const backend = createOjtBackend(createClient, projectConfig);
         const content = node.nodeName === 'BR' ? '<w:br/>' : `<w:t xml:space="preserve">${escapeHTML(node.textContent)}</w:t>`;
         return `<w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:eastAsia="DFKai-SB"/>${bold}<w:color w:val="${color}"/><w:sz w:val="${size}"/><w:szCs w:val="${size}"/></w:rPr>${content}</w:r>`;
       };
-      function blocks(element) {
+      function blocks(element, paragraphOptions) {
+        if (element.hasAttribute('data-word-instructions')) {
+          const form712 = Boolean(element.closest('[data-report-format="7-12"]'));
+          return [...element.children].map((item, index) => paragraph(item, run(item, item), {
+            before: index === 0 ? 160 : 0, after: 40, line: 300,
+            keepWithNext: index === 0, hanging: index ? (form712 ? 440 : 330) : 0
+          })).join('');
+        }
         let result = '';
         let runs = '';
         const flush = () => {
-          if (runs) result += paragraph(element, runs);
+          if (runs) result += paragraph(element, runs, paragraphOptions);
           runs = '';
         };
         for (const node of element.childNodes) {
@@ -1411,25 +1422,33 @@ const backend = createOjtBackend(createClient, projectConfig);
             if (node.textContent.trim() || runs && !node.textContent.includes('\n')) runs += run(node, element);
           } else if (node.nodeName === 'TABLE' || node.nodeName === 'DIV' || node.nodeName === 'P') {
             flush();
-            result += node.nodeName === 'TABLE' ? table(node) : blocks(node);
+            result += node.nodeName === 'TABLE' ? table(node) : blocks(node, paragraphOptions);
           } else if (node.nodeName === 'BR') {
             runs += run(node, element);
           }
         }
         flush();
-        if (!result) result = paragraph(element, '');
+        if (!result) result = paragraph(element, '', paragraphOptions);
         return result;
       }
       function table(element) {
-        const rows = [...element.rows];
+        const approval = element.querySelector(':scope > tbody > tr[data-word-approval-row] [data-word-approval]');
+        const isApproval = element.hasAttribute('data-word-approval');
+        const rows = [...element.rows].filter(row => !row.hasAttribute('data-word-approval-row'));
+        // Word readers can combine consecutive tables and apply the second table's borders to both.
+        const separator = '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="10" w:lineRule="exact"/></w:pPr></w:p>';
+        if (!rows.length) return approval ? separator + table(approval) : '';
         const gridRow = rows.find(row => [...row.cells].every(cell => cell.style.width.endsWith('%')));
         const grid = [...(gridRow?.cells || [])].flatMap(cell =>
           Array(cell.colSpan).fill(Math.round(parseFloat(cell.style.width) * 102 / cell.colSpan)));
+        if (isApproval) grid.splice(0, grid.length, Math.round(pageTextWidth * .62), pageTextWidth - Math.round(pageTextWidth * .62));
         const spans = new Map();
-        const borders = element.style.borderWidth
-          ? '<w:tblBorders>' + ['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(side =>
-            `<w:${side} w:val="single" w:sz="6" w:color="000000"/>`).join('') + '</w:tblBorders>' : '';
-        const rowXml = rows.map(row => {
+        const borderSides = ['top', 'left', 'bottom', 'right', 'insideH', 'insideV'];
+        const borders = isApproval || element.style.borderWidth
+          ? '<w:tblBorders>' + borderSides.map(side => isApproval && side.startsWith('inside')
+            ? `<w:${side} w:val="nil"/>`
+            : `<w:${side} w:val="single" w:sz="6" w:color="000000"/>`).join('') + '</w:tblBorders>' : '';
+        const rowXml = rows.map((row, index) => {
           const cells = [...row.cells];
           let columns = 0;
           let result = '';
@@ -1447,19 +1466,23 @@ const backend = createOjtBackend(createClient, projectConfig);
             }
             const cell = cells.shift();
             if (cell.rowSpan > 1) spans.set(columns, { width: cell.colSpan, remaining: cell.rowSpan - 1 });
-            let body = blocks(cell);
+            const keepWithNext = isApproval && index === 0;
+            let body = blocks(cell, { keepWithNext });
             if (body.endsWith('</w:tbl>')) body += '<w:p/>';
             result += cellXml(cell.colSpan, cell.rowSpan > 1 ? '<w:vMerge w:val="restart"/>' : '', body);
           }
-          return '<w:tr><w:trPr><w:cantSplit/></w:trPr>' + result + '</w:tr>';
+          const height = isApproval ? '<w:trHeight w:val="1050" w:hRule="atLeast"/>' : '';
+          return '<w:tr><w:trPr><w:cantSplit/>' + height + '</w:trPr>' + result + '</w:tr>';
         }).join('');
         const gridXml = grid.map(width => `<w:gridCol w:w="${width}"/>`).join('');
-        return `<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/>${borders}<w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="45" w:type="dxa"/><w:left w:w="85" w:type="dxa"/><w:bottom w:w="45" w:type="dxa"/><w:right w:w="85" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${gridXml}</w:tblGrid>${rowXml}</w:tbl>`;
+        const width = isApproval ? `w:w="${pageTextWidth}" w:type="dxa"` : 'w:w="5000" w:type="pct"';
+        const result = `<w:tbl><w:tblPr><w:tblW ${width}/>${borders}<w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="${isApproval ? 120 : 45}" w:type="dxa"/><w:left w:w="85" w:type="dxa"/><w:bottom w:w="45" w:type="dxa"/><w:right w:w="85" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${gridXml}</w:tblGrid>${rowXml}</w:tbl>`;
+        return result + (approval ? separator + table(approval) : '');
       }
       const zip = new JSZip();
       zip.file('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>');
       zip.file('_rels/.rels', '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
-      zip.file('word/document.xml', `<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${blocks(view)}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="680" w:right="790" w:bottom="680" w:left="790" w:header="0" w:footer="0" w:gutter="0"/></w:sectPr></w:body></w:document>`);
+      zip.file('word/document.xml', `<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${blocks(view)}<w:sectPr><w:pgSz w:w="${pageWidth}" w:h="16838"/><w:pgMar w:top="680" w:right="${sideMargin}" w:bottom="680" w:left="${sideMargin}" w:header="0" w:footer="0" w:gutter="0"/></w:sectPr></w:body></w:document>`);
       return zip.generateAsync({ type:'blob', compression:'DEFLATE', mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
     }
 
