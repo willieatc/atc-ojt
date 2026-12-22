@@ -301,11 +301,30 @@ const backend = createOjtBackend(createClient, projectConfig);
     let parsedScheduleBuffer = [];
     let currentViewingRecordCtx = { traineeId: '', recordId: '' };
 
-    const uiState = {
+    function taipeiDateISO(date = new Date()) {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(date);
+  const get = type => parts.find(part => part.type === type).value;
+  return get("year") + "-" + get("month") + "-" + get("day");
+}
+function markCloudRead() {
+  document.getElementById("cloud-read-time").textContent = "最後讀取：" + new Intl.DateTimeFormat("zh-TW", {
+    timeZone: "Asia/Taipei", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false
+  }).format(new Date());
+}
+function traineeHasFormalRecords(trainee) {
+  return Boolean(trainee?.counselingRecords?.length);
+}
+function resolveShiftPosition(code, previousShifts) {
+  const normalized = String(code || "").trim().toUpperCase();
+  const previous = previousShifts.find(item => String(item.code || "").trim().toUpperCase() === normalized);
+  const defaultEntry = DEFAULT_SHIFT_HOURS.find(item => item.code === normalized);
+  return previous?.position || defaultEntry?.position || "LC";
+}
+const uiState = {
       activeTab: 'trainees',
       userSort: { key: '', direction: 1 },
-      calendarYear: 2026,
-      calendarMonth: 11,
+      calendarYear: Number(taipeiDateISO().slice(0, 4)),
+      calendarMonth: Number(taipeiDateISO().slice(5, 7)) - 1,
       calendarCollapsed: false,
       showExamLayer: true,
       showShiftLayer: true,
@@ -364,7 +383,7 @@ const backend = createOjtBackend(createClient, projectConfig);
       const firstDay = (new Date(year, month, 1).getDay() + 6) % 7;
       const daysInMonth = new Date(year, month + 1, 0).getDate();
       const weekdays = ['一', '二', '三', '四', '五', '六', '日'];
-      const todayIso = '2026-12-16';
+      const todayIso = taipeiDateISO();
       const canEdit = isAdminLike();
 
       let cells = weekdays.map((w, idx) =>
@@ -732,7 +751,7 @@ const backend = createOjtBackend(createClient, projectConfig);
         const badgeCls = a.role === '主訓'
           ? 'bg-[#EEF3EF] text-[#2E5238] border-[#C5D6C9]'
           : 'bg-[#FAF3E8] text-[#7A5438] border-[#E6D2B5]';
-        return `<span class="px-2 py-0.5 rounded-md border text-[11px] font-medium ${badgeCls}">${escapeHTML(a.role)}：${escapeHTML(inst.initials)} ${escapeHTML(inst.name)}</span>`;
+        return `<span class="px-2 py-0.5 rounded-md border text-[11px] font-medium ${badgeCls}">${escapeHTML(a.role)}：${canViewAllRosters() ? `<button type="button" data-jump-instructor="${escapeHTML(inst.id)}" class="hover:underline focus-visible:underline">${escapeHTML(inst.initials)} ${escapeHTML(inst.name)}</button>` : `${escapeHTML(inst.initials)} ${escapeHTML(inst.name)}`}</span>`;
       }).join('');
 
       return `
@@ -851,7 +870,7 @@ const backend = createOjtBackend(createClient, projectConfig);
         const badgeCls = role === '協訓'
           ? 'bg-[#FAF3E8] text-[#7A5438] border-[#E6D2B5]'
           : 'bg-[#EEF3EF] text-[#2E5238] border-[#C5D6C9]';
-        return `<span class="px-2 py-0.5 rounded-md border text-[11px] font-medium ${badgeCls}">${escapeHTML(role)}：${escapeHTML(tr.initials)} ${escapeHTML(tr.name)}</span>`;
+        return `<span class="px-2 py-0.5 rounded-md border text-[11px] font-medium ${badgeCls}">${escapeHTML(role)}：${canViewTrainee(tr) ? `<button type="button" data-jump-trainee="${escapeHTML(tr.id)}" class="hover:underline focus-visible:underline">${escapeHTML(tr.initials)} ${escapeHTML(tr.name)}</button>` : `${escapeHTML(tr.initials)} ${escapeHTML(tr.name)}`}</span>`;
       }).join('');
 
       return `
@@ -1252,11 +1271,11 @@ const backend = createOjtBackend(createClient, projectConfig);
               <td colspan="3" style="padding:2pt 0;vertical-align:top;">單位 Facility: &nbsp;${facilityName}</td>
             </tr>
             <tr>
-              <td style="width:27%;padding:2pt 4pt 2pt 0;vertical-align:top;">
-                <div>姓名 &nbsp;&nbsp;&nbsp;&nbsp;${escapeHTML(tr.name)}</div>
+              <td style="width:30%;padding:2pt 4pt 2pt 0;vertical-align:top;">
+                <div style="white-space:nowrap;">姓名 &nbsp;&nbsp;${escapeHTML(tr.name)}</div>
                 <div>Name:</div>
               </td>
-              <td style="width:45%;padding:2pt 4pt;vertical-align:top;white-space:nowrap;">
+              <td style="width:42%;padding:2pt 4pt;vertical-align:top;white-space:nowrap;">
                 <div>日期: &nbsp;${escapeHTML(rocStart)}~${escapeHTML(rocEnd)}</div>
                 <div>Date:</div>
               </td>
@@ -1319,7 +1338,7 @@ const backend = createOjtBackend(createClient, projectConfig);
             </tr>
             <tr>
               <td colspan="7" style="border:1pt solid #000;padding:6pt;vertical-align:top;font-size:11pt;line-height:1.45;">
-                <div style="font-weight:bold;margin-bottom:45pt;">受訓人員意見 STUDENTS COMMENTS</div>
+                <div style="font-weight:bold;margin-bottom:45pt;">受訓人員意見 STUDENT'S COMMENTS</div>
                 <table style="width:100%;border-collapse:collapse;font-size:11pt;">
                   <tr>
                     <td style="width:50%;vertical-align:top;padding-bottom:28pt;">受訓人員簽名 Signature of Student</td>
@@ -2012,7 +2031,79 @@ const backend = createOjtBackend(createClient, projectConfig);
       openModal('modal-instructor-detail');
     }
 
-    function openExamEditModal(traineeId = '', examKey = '', selectedDate = '') {
+    function examTypeKey(key) {
+  const type=String(key).split("__")[0];
+  return ["practical_stage","written_exam","english_practical","medical_check","practical_check"].includes(type)?type:"custom";
+}
+
+function matchingExamKey(exams,type,label,date,exclude="") {
+  return Object.keys(exams||{}).find(key=>key!==exclude && examTypeKey(key)===type && exams[key].date===date && (type!=="custom" || exams[key].label.trim()===label.trim()));
+}
+
+function newExamKey(type) { return `${type}__${crypto.randomUUID()}`; }
+
+function setExamModalLayout(batch) {
+ const panel=document.getElementById("exam-edit-panel");
+ panel.classList.toggle("max-w-lg",!batch);
+ panel.classList.toggle("max-w-5xl",batch);
+ const panels=document.getElementById("exam-batch-panels");
+ panels.classList.toggle("hidden",!batch);
+ panels.classList.toggle("grid",batch);
+ document.getElementById("form-exam-edit").classList.toggle("hidden",batch);
+}
+function renderExistingExamBatch(preserveSelection=false) {
+  const selected = new Set(preserveSelection ? [...document.querySelectorAll("#existing-exam-checklist input:checked")].map(c=>JSON.stringify([c.dataset.existingExam,c.dataset.eventKey])) : []);
+  const month=`${uiState.calendarYear}-${String(uiState.calendarMonth+1).padStart(2,"0")}`;
+  const allRows=appState.trainees.filter(t=>!isHistoryTraineeStatus(t.status) && (uiState.calendarTraineeFilter==="ALL"||t.initials===uiState.calendarTraineeFilter))
+    .flatMap(t=>Object.entries(t.exams||{}).filter(([k,ex])=>ex.date?.startsWith(month)).map(([key,ex])=>({t,key,ex})))
+    .sort((a,b)=>a.ex.date.localeCompare(b.ex.date)||a.t.initials.localeCompare(b.t.initials)||a.ex.label.localeCompare(b.ex.label));
+  const filter=document.getElementById("existing-exam-filter");
+  const previous=filter.value;
+  const labels=[...new Set(allRows.map(({ex})=>ex.label))].sort((a,b)=>a.localeCompare(b,"zh-Hant"));
+  filter.replaceChildren(new Option("全部行程",""),...labels.map(label=>new Option(label,label)));
+  filter.value=labels.includes(previous)?previous:"";
+  const rows=allRows.filter(({ex})=>!filter.value||ex.label===filter.value);
+  const form=document.getElementById("form-exam-status-batch");
+  document.getElementById("existing-exam-month").textContent=filter.value? `${month}｜${rows.length} / ${allRows.length} 筆行程`:`${month}｜${rows.length} 筆行程`;
+  document.getElementById("existing-exam-checklist").innerHTML=rows.length?rows.map(({t,key,ex})=>`
+    <label class="flex items-start gap-2 rounded-lg border border-[#E5E0D6] bg-white p-2.5 text-xs cursor-pointer">
+      <input type="checkbox" data-existing-exam="${escapeHTML(t.id)}" data-event-key="${escapeHTML(key)}" class="mt-0.5 accent-[#7A5438]">
+      <span class="flex-1 min-w-0"><span class="font-mono">${escapeHTML(ex.date)}</span>　${escapeHTML(t.initials)} ${escapeHTML(t.name)}<span class="block mt-1">${escapeHTML(ex.label)}</span></span>
+      <span class="${ex.completed?"text-[#46664E]":"text-[#7A5438]"} shrink-0">${ex.completed?"已完成":"已排定"}</span>
+    </label>`).join(""):'<p class="p-3 text-xs text-[#7B7166]">此月份無已安排行程。</p>';
+  form.querySelector('[type="submit"]').disabled=!rows.length;
+  document.querySelectorAll("#existing-exam-checklist input").forEach(c=>{c.checked=selected.has(JSON.stringify([c.dataset.existingExam,c.dataset.eventKey]));});
+}
+
+function jumpToRosterCard(kind,id) {
+  if (kind==="instructor") {
+    if (!canViewAllRosters()) return;
+    const inst=appState.instructors.find(i=>i.id===id);
+    if (!inst) return;
+    const archived=inst.status==="調職";
+    const tab=archived?"instructor-history":"instructors";
+    switchTab(tab);
+    if (!document.querySelector(`[data-open-instructor="${CSS.escape(id)}"]`)) {
+      document.getElementById(`search-${tab}`).value="";
+      renderInstructorRoster(archived);
+    }
+  } else {
+    const tr=appState.trainees.find(t=>t.id===id);
+    if (!canViewTrainee(tr)) return;
+    const archived=isHistoryTraineeStatus(tr.status);
+    switchTab(archived?"history":"trainees");
+    if (!archived && !document.querySelector(`[data-open-trainee="${CSS.escape(id)}"]`)) {
+      document.getElementById("filter-trainee-cohort").value="ALL";
+      renderTraineesGrid();
+    }
+  }
+  const card=document.querySelector(`[data-open-${kind}="${CSS.escape(id)}"]`);
+  if (card) {
+    card.scrollIntoView({block:"center",behavior:"smooth"});
+    card.querySelector("h3 button")?.focus({preventScroll:true});
+  }
+}
+function openExamEditModal(traineeId = '', examKey = '', selectedDate = '') {
       if (!isAdminLike()) return;
       document.getElementById('calendar-exam-tooltip').classList.add('hidden');
       const activeTrainees = appState.trainees.filter(t => !isHistoryTraineeStatus(t.status));
@@ -2023,14 +2114,16 @@ const backend = createOjtBackend(createClient, projectConfig);
       const existingExam = tr && examKey ? tr.exams?.[examKey] : null;
 
       document.getElementById('ee-note').value = existingExam?.note || '';
-      document.getElementById('form-exam-edit').classList.remove('hidden');
-      document.getElementById('form-exam-batch').classList.add('hidden');
+  setExamModalLayout(false);
+  document.getElementById("ee-orig-key").dataset.traineeId=existingExam?tr.id:"";
+  if (existingExam && isTraineeLocked(tr)) return;
+      
       if (existingExam) {
         document.getElementById('ee-title').textContent = '編輯行程／檢定項目';
         document.getElementById('ee-mode').value = 'edit';
         document.getElementById('ee-orig-key').value = examKey;
         sel.value = tr.id;
-        const presetOpt = [...document.getElementById('ee-exam-preset').options].find(o => o.value.startsWith(`${examKey}|`));
+        const presetOpt = [...document.getElementById('ee-exam-preset').options].find(o => o.value.startsWith(`${examTypeKey(examKey)}|`));
         if (presetOpt) {
           document.getElementById('ee-exam-preset').value = presetOpt.value;
           document.getElementById('ee-custom-label-wrap').classList.add('hidden');
@@ -2039,7 +2132,7 @@ const backend = createOjtBackend(createClient, projectConfig);
           document.getElementById('ee-custom-label-wrap').classList.remove('hidden');
           document.getElementById('ee-custom-label').value = existingExam.label;
         }
-        document.getElementById('ee-date').value = existingExam.date || '2026-12-20';
+        document.getElementById('ee-date').value = existingExam.date || taipeiDateISO();
         setExamStatusPill(Boolean(existingExam.completed));
         document.getElementById('btn-ee-delete').classList.remove('hidden');
       } else {
@@ -2057,18 +2150,15 @@ const backend = createOjtBackend(createClient, projectConfig);
       openModal('modal-exam-edit');
     }
 
-    function setBatchExamStatus(completed) {
-      const button = document.getElementById('btn-batch-status');
-      button.setAttribute('aria-checked', String(completed));
-      button.textContent = completed ? '已完成' : '已排定';
-      button.classList.toggle('bg-[#EEF3EF]', completed);
-    }
+    
 
     function openBatchExamModal() {
-      if (!isAdminLike()) return;
+  if (!isAdminLike()) return;
+  setExamModalLayout(true);
+  document.getElementById("form-exam-status-batch").reset();
+  renderExistingExamBatch();
       const form = document.getElementById('form-exam-batch');
       form.reset();
-      setBatchExamStatus(false);
       const activeTrainees = appState.trainees.filter(t => !isHistoryTraineeStatus(t.status));
       document.getElementById('batch-trainees-checklist').innerHTML = activeTrainees.map(t => `
         <label class="inline-flex items-center gap-1.5 text-xs text-[#2D2620] cursor-pointer">
@@ -2076,9 +2166,7 @@ const backend = createOjtBackend(createClient, projectConfig);
           <span>${escapeHTML(t.initials)} ${escapeHTML(t.name)}</span>
         </label>`).join('');
       document.getElementById('ee-title').textContent = '批次安排行程';
-      document.getElementById('form-exam-edit').classList.add('hidden');
-      form.classList.remove('hidden');
-      openModal('modal-exam-edit');
+      openModal("modal-exam-edit");
     }
 
     function setExamStatusPill(completed) {
@@ -2362,6 +2450,7 @@ const backend = createOjtBackend(createClient, projectConfig);
       async function completeLogin(user) {
         appState = await backend.readState(user, defaultSettings);
         committedState = structuredClone(appState);
+        markCloudRead();
         currentUser = user;
         refreshAllViews();
         showToast(isAdministrator() ? '歡迎回來，管理者' : `歡迎回來，${user.initials} ${user.name}`, 'success');
@@ -2467,9 +2556,40 @@ const backend = createOjtBackend(createClient, projectConfig);
         }
       });
 
-      document.getElementById('btn-logout').addEventListener('click', async () => {
+      document.getElementById("btn-refresh-cloud").addEventListener("click", async () => {
+    if (!currentUser || saving || authenticating) return;
+    if (document.querySelector('[role="dialog"]:not(.hidden)') || counselingDraft) {
+      showToast("請先儲存或關閉目前表單，再重新整理資料。", "info");
+      return;
+    }
+    authenticating = true;
+    const button = document.getElementById("btn-refresh-cloud");
+    button.disabled = true;
+    try {
+      const verified = await backend.restoreSession();
+      if (!verified || !verified.passwordChanged || verified.id !== currentUser.id || verified.role !== currentUser.role) {
+        location.reload();
+        return;
+      }
+      const latest = await backend.readState(verified, defaultSettings);
+      currentUser = verified;
+      appState = latest;
+      committedState = structuredClone(latest);
+      uiState.historyUnlocked = false;
+      markCloudRead();
+      refreshAllViews();
+      showToast("已重新讀取雲端資料。", "success");
+    } catch (error) {
+      showToast(error.message || "重新整理失敗，請稍後再試。", "error");
+    } finally {
+      button.disabled = false;
+      authenticating = false;
+    }
+  });
+  document.getElementById('btn-logout').addEventListener('click', async () => {
         if (!await closeCounselingDraft()) return;
         currentUser = null;
+        document.getElementById("cloud-read-time").textContent = "最後讀取：尚未同步";
         appState = emptyState();
         committedState = structuredClone(appState);
         authenticating = true;
@@ -2643,6 +2763,27 @@ const backend = createOjtBackend(createClient, projectConfig);
       });
 
       document.getElementById('btn-open-schedule-exam').addEventListener('click', openBatchExamModal);
+  document.getElementById("existing-exam-filter").addEventListener("change",()=>renderExistingExamBatch(true));
+  for (const [id,checked] of [["btn-existing-exam-all",true],["btn-existing-exam-clear",false]]) {
+    document.getElementById(id).addEventListener("click",()=>document.querySelectorAll("#existing-exam-checklist input").forEach(c=>{c.checked=checked;}));
+  }
+  document.getElementById("form-exam-status-batch").addEventListener("submit",async e=>{
+    e.preventDefault();
+    if (!isAdminLike()) return;
+    const selected=[...document.querySelectorAll("#existing-exam-checklist input:checked")];
+    if (!selected.length) { showToast("請勾選需要修改的行程。","error"); return; }
+    const completed=document.getElementById("existing-exam-status").value==="true";
+    const events=selected.map(c=>{
+      const t=appState.trainees.find(t=>t.id===c.dataset.existingExam);
+      return t && !isHistoryTraineeStatus(t.status) ? t.exams?.[c.dataset.eventKey] : null;
+    });
+    if(events.some(ex=>!ex)) { showToast("行程已變更，請重新開啟後再操作。","error"); return; }
+    events.forEach(ex=>{ex.completed=completed;});
+    if(!await saveState()) return;
+    refreshAllViews();
+    renderExistingExamBatch();
+    showToast("已批次更新 "+events.length+" 筆行程狀態","success");
+  });
       document.getElementById('ee-exam-preset').addEventListener('change', e => {
         document.getElementById('ee-custom-label-wrap').classList.toggle('hidden', !e.target.value.startsWith('custom|'));
       });
@@ -2661,13 +2802,17 @@ const backend = createOjtBackend(createClient, projectConfig);
         const label = rawKey === 'custom'
           ? (document.getElementById('ee-custom-label').value.trim() || '自訂行程')
           : rawLabel;
-        const key = rawKey === 'custom' ? `custom_${Date.now()}` : rawKey;
-        const origKey = document.getElementById('ee-orig-key').value;
-        if (origKey && origKey !== key && tr.exams) {
-          delete tr.exams[origKey];
-        }
-        tr.exams = tr.exams || {};
-        tr.exams[key] = {
+        const origKey = document.getElementById("ee-orig-key").value;
+    const origTraineeId = document.getElementById("ee-orig-key").dataset.traineeId;
+    const original = origKey ? appState.trainees.find(t=>t.id===origTraineeId) : null;
+    if (isTraineeLocked(tr) || (origKey && (!original?.exams?.[origKey] || isTraineeLocked(original)))) return;
+    const date = document.getElementById("ee-date").value;
+    const duplicate = matchingExamKey(tr.exams,rawKey,label,date,original===tr?origKey:"");
+    if (duplicate) { showToast("同一學員於此日期已有相同行程，請編輯原行程。","error"); return; }
+    const key = original===tr && examTypeKey(origKey)===rawKey ? origKey : newExamKey(rawKey);
+    if (original && (original!==tr || origKey!==key)) delete original.exams[origKey];
+    tr.exams = tr.exams || {};
+    tr.exams[key] = {
           label,
           date: document.getElementById('ee-date').value,
           note: document.getElementById('ee-note').value.trim(),
@@ -2684,7 +2829,7 @@ const backend = createOjtBackend(createClient, projectConfig);
 
       document.getElementById('btn-ee-delete').addEventListener('click', async () => {
         if (!isAdminLike()) return;
-        const traineeId = document.getElementById('ee-trainee-select').value;
+        const traineeId = document.getElementById("ee-orig-key").dataset.traineeId;
         const origKey = document.getElementById('ee-orig-key').value;
         const tr = appState.trainees.find(t => t.id === traineeId);
         const event = tr?.exams?.[origKey];
@@ -2702,9 +2847,6 @@ const backend = createOjtBackend(createClient, projectConfig);
       });
       document.getElementById('btn-batch-clear-all').addEventListener('click', () => {
         document.querySelectorAll('#batch-trainees-checklist input[type="checkbox"]').forEach(c => { c.checked = false; });
-      });
-      document.getElementById('btn-batch-status').addEventListener('click', e => {
-        setBatchExamStatus(e.currentTarget.getAttribute('aria-checked') !== 'true');
       });
       document.getElementById('form-exam-batch').addEventListener('submit', async e => {
         e.preventDefault();
@@ -2735,15 +2877,15 @@ const backend = createOjtBackend(createClient, projectConfig);
           const label = itemKey === 'custom'
             ? (document.getElementById('batch-custom-label').value.trim() || '自訂行程')
             : chk.dataset.batchLabel;
-          const saveKey = itemKey === 'custom' ? `custom_${Date.now()}` : itemKey;
-          selectedTraineeIds.forEach(tid => {
-            const tr = appState.trainees.find(t => t.id === tid);
-            if (!tr) return;
-            tr.exams = tr.exams || {};
+          selectedTraineeIds.forEach(tid=>{
+        const tr=appState.trainees.find(t=>t.id===tid);
+        if (!tr || isHistoryTraineeStatus(tr.status)) return;
+        tr.exams=tr.exams||{};
+        const saveKey=matchingExamKey(tr.exams,itemKey,label,dateVal)||newExamKey(itemKey);
             tr.exams[saveKey] = {
               label, date: dateVal,
               note: batchNote || tr.exams[saveKey]?.note || '',
-              completed: document.getElementById('btn-batch-status').getAttribute('aria-checked') === 'true'
+              completed: Boolean(tr.exams[saveKey]?.completed)
             };
             appliedCount++;
           });
@@ -2753,8 +2895,8 @@ const backend = createOjtBackend(createClient, projectConfig);
           return;
         }
         if (!await saveState()) return;
-        closeModal('modal-exam-edit');
         refreshAllViews();
+    renderExistingExamBatch(true);
         showToast(`已批次套用 ${appliedCount} 筆行程`, 'success');
       });
 
@@ -2866,7 +3008,7 @@ const backend = createOjtBackend(createClient, projectConfig);
       });
 
       document.getElementById('btn-parse-schedule').addEventListener('click', () => {
-        const ym = document.getElementById('si-year-month').value || '2026-12';
+        const ym = document.getElementById('si-year-month').value || taipeiDateISO().slice(0, 7);
         const raw = document.getElementById('si-paste-area').value;
         parsedScheduleBuffer = parseScheduleText(raw, ym);
         const box = document.getElementById('si-preview-box');
@@ -3528,6 +3670,7 @@ const backend = createOjtBackend(createClient, projectConfig);
       async function reloadAccountTable() {
         appState = await backend.readState(currentUser, defaultSettings);
         committedState = structuredClone(appState);
+        markCloudRead();
         refreshAllViews();
       }
 
@@ -3663,7 +3806,7 @@ const backend = createOjtBackend(createClient, projectConfig);
         document.querySelectorAll('#set-shift-hours-list [data-shift-row]').forEach(row => {
           const code = row.querySelector('[data-shift-code]')?.value.trim().toUpperCase();
           const hours = Number(row.querySelector('[data-shift-hours]')?.value) || 0;
-          if (code) shiftHours.push({ code, position: 'LC', hours });
+          if (code) shiftHours.push({ code, position: resolveShiftPosition(code, appState.settings.shiftHours || DEFAULT_SHIFT_HOURS), hours });
         });
         if (shiftHours.length) appState.settings.shiftHours = shiftHours;
 
@@ -4009,6 +4152,7 @@ const backend = createOjtBackend(createClient, projectConfig);
           try {
             appState = await backend.readState(currentUser, defaultSettings);
             committedState = structuredClone(appState);
+        markCloudRead();
             refreshAllViews();
             showToast('訓練資料已還原。', 'success');
           } catch {
@@ -4024,6 +4168,10 @@ const backend = createOjtBackend(createClient, projectConfig);
       });
 
       function confirmDeletion(target, title, summary) {
+          if (target.type === "trainee" && traineeHasFormalRecords(appState.trainees.find(t => t.id === target.id))) {
+            showToast("已有正式輔導紀錄，不能移除名冊。請使用結訓或退訓歸檔。", "error");
+            return;
+          }
         pendingDeleteTarget = target;
         const account = target.type === 'user';
         document.getElementById('dc-title').textContent = title;
@@ -4054,19 +4202,25 @@ const backend = createOjtBackend(createClient, projectConfig);
           return;
         }
         if (pendingDeleteTarget.type === 'trainee') {
+          if (traineeHasFormalRecords(appState.trainees.find(t => t.id === pendingDeleteTarget.id))) {
+            showToast("已有正式輔導紀錄，不能移除名冊。請使用結訓或退訓歸檔。", "error");
+            closeModal("modal-delete-confirm");
+            return;
+          }
           appState.trainees = appState.trainees.filter(t => t.id !== pendingDeleteTarget.id);
-          showToast('已從學員名冊移除（系統帳號與權限仍保留）', 'info');
+
         } else if (pendingDeleteTarget.type === 'instructor') {
           appState.instructors = appState.instructors.filter(i => i.id !== pendingDeleteTarget.id);
           appState.trainees.forEach(tr => {
             tr.assignments = (tr.assignments || []).filter(a => a.instructorId !== pendingDeleteTarget.id);
           });
-          showToast('已從教官名冊移除（系統帳號與權限仍保留）', 'info');
+
         }
         pendingDeleteTarget = null;
         if (!await saveState()) return;
         closeModal('modal-delete-confirm');
         refreshAllViews();
+        showToast("名冊已移除。", "success");
       });
 
       document.addEventListener('click', async e => {
@@ -4097,7 +4251,9 @@ const backend = createOjtBackend(createClient, projectConfig);
         }
 
         if (e.target.closest('[data-trainee-card-status], [data-instructor-card-status]')) return;
-        const openTraineeBtn = e.target.closest('[data-open-trainee]');
+        const jump=e.target.closest("[data-jump-instructor], [data-jump-trainee]");
+  if (jump) { jumpToRosterCard(jump.hasAttribute("data-jump-instructor")?"instructor":"trainee",jump.dataset.jumpInstructor||jump.dataset.jumpTrainee); return; }
+  const openTraineeBtn = e.target.closest('[data-open-trainee]');
         if (openTraineeBtn) {
           openTraineeDetailModal(openTraineeBtn.dataset.openTrainee);
           return;
