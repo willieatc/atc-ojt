@@ -395,10 +395,6 @@ https://github.com/nodeca/pako/blob/main/LICENSE
                 class="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-[#7A5438] hover:bg-[#5E3F28] text-[#FDFCF9] text-xs font-semibold transition-colors">
                 <span>批次安排行程</span>
               </button>
-              <button type="button" id="btn-open-exam-status-batch"
-                class="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-[#7A5438] hover:bg-[#5E3F28] text-[#FDFCF9] text-xs font-semibold transition-colors">
-                <span>批次修改狀態</span>
-              </button>
               <button type="button" id="btn-open-schedule-import"
                 class="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-[#46664E] hover:bg-[#38533F] text-[#FDFCF9] text-xs font-semibold transition-colors">
                 <span>讀取學員班表</span>
@@ -1160,7 +1156,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 
   <!-- 彈窗 12：行程與檢定安排／編輯彈窗 -->
   <div id="modal-exam-edit" data-dismiss-on-backdrop role="dialog" aria-modal="true" aria-labelledby="ee-title" class="hidden fixed inset-0 z-[60] bg-[#2C241E]/50 backdrop-blur-[2px] flex items-center justify-center p-4">
-    <div class="w-full max-w-lg max-h-[92vh] bg-[#FDFCF9] rounded-2xl border border-[#DFD9CE] shadow-xl flex flex-col overflow-hidden">
+    <div id="exam-edit-panel" class="w-full max-w-lg max-h-[92vh] bg-[#FDFCF9] rounded-2xl border border-[#DFD9CE] shadow-xl flex flex-col overflow-hidden">
       <div class="px-5 py-4 bg-[#F8F6F1] border-b border-[#E5E0D6] flex items-center justify-between shrink-0">
         <h3 id="ee-title" class="text-sm font-semibold text-[#2D2620]">安排行程</h3>
         <button type="button" data-close-modal="modal-exam-edit" class="p-1.5 rounded-lg text-[#7B7166]">✕</button>
@@ -1212,7 +1208,9 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         </div>
       </form>
 
-      <form id="form-exam-batch" class="hidden p-5 space-y-4 overflow-y-auto">
+      <div id="exam-batch-panels" class="hidden min-h-0 flex-1 overflow-y-auto md:grid-cols-2">
+      <form id="form-exam-batch" class="min-w-0 p-5 space-y-4">
+        <h4 class="text-sm font-semibold text-[#2D2620]">安排行程</h4>
         <div class="space-y-2">
           <div class="flex items-center justify-between">
             <span class="text-xs font-semibold text-[#2D2620]">選擇學員</span>
@@ -1286,7 +1284,8 @@ https://github.com/nodeca/pako/blob/main/LICENSE
           <button type="submit" class="px-4 py-1.5 rounded-xl bg-[#7A5438] hover:bg-[#5E3F28] text-[#FDFCF9] text-xs font-semibold">批次套用行程</button>
         </div>
       </form>
-      <form id="form-exam-status-batch" class="hidden p-5 space-y-3.5 overflow-y-auto">
+      <form id="form-exam-status-batch" class="min-w-0 p-5 space-y-3.5 border-t md:border-t-0 md:border-l border-[#E5E0D6]">
+        <h4 class="text-sm font-semibold text-[#2D2620]">修改狀態</h4>
         <div class="flex items-center justify-between">
           <span id="existing-exam-month" class="text-xs font-semibold text-[#2D2620]"></span>
           <div class="space-x-1.5">
@@ -1305,6 +1304,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
           <button type="submit" class="px-4 py-1.5 rounded-xl bg-[#7A5438] hover:bg-[#5E3F28] text-[#FDFCF9] text-xs font-semibold disabled:opacity-50">套用狀態</button>
         </div>
       </form>
+      </div>
 
     </div>
   </div>
@@ -23532,7 +23532,6 @@ function updateRoleUI() {
   document.getElementById("btn-add-trainee").classList.toggle("hidden", !admin);
   document.getElementById("btn-add-instructor").classList.toggle("hidden", !admin);
   document.getElementById("btn-open-schedule-exam").classList.toggle("hidden", !admin);
-  document.getElementById("btn-open-exam-status-batch").classList.toggle("hidden", !admin);
   document.getElementById("btn-open-schedule-import").classList.toggle("hidden", !admin);
   switchTab(uiState.activeTab);
 }
@@ -24796,17 +24795,22 @@ function matchingExamKey(exams,type,label,date,exclude="") {
 
 function newExamKey(type) { return `${type}__${crypto.randomUUID()}`; }
 
-function openExistingExamBatchModal() {
-  if (!isAdminLike()) return;
+function setExamModalLayout(batch) {
+ const panel=document.getElementById("exam-edit-panel");
+ panel.classList.toggle("max-w-lg",!batch);
+ panel.classList.toggle("max-w-5xl",batch);
+ const panels=document.getElementById("exam-batch-panels");
+ panels.classList.toggle("hidden",!batch);
+ panels.classList.toggle("grid",batch);
+ document.getElementById("form-exam-edit").classList.toggle("hidden",batch);
+}
+function renderExistingExamBatch(preserveSelection=false) {
+  const selected = new Set(preserveSelection ? [...document.querySelectorAll("#existing-exam-checklist input:checked")].map(c=>JSON.stringify([c.dataset.existingExam,c.dataset.eventKey])) : []);
   const month=`${uiState.calendarYear}-${String(uiState.calendarMonth+1).padStart(2,"0")}`;
   const rows=appState.trainees.filter(t=>!isHistoryTraineeStatus(t.status) && (uiState.calendarTraineeFilter==="ALL"||t.initials===uiState.calendarTraineeFilter))
     .flatMap(t=>Object.entries(t.exams||{}).filter(([k,ex])=>ex.date?.startsWith(month)).map(([key,ex])=>({t,key,ex})))
     .sort((a,b)=>a.ex.date.localeCompare(b.ex.date)||a.t.initials.localeCompare(b.t.initials)||a.ex.label.localeCompare(b.ex.label));
-  document.getElementById("ee-title").textContent="批次修改已安排行程狀態";
-  document.getElementById("form-exam-edit").classList.add("hidden");
-  document.getElementById("form-exam-batch").classList.add("hidden");
   const form=document.getElementById("form-exam-status-batch");
-  form.reset();
   document.getElementById("existing-exam-month").textContent=`${month}｜${rows.length} 筆行程`;
   document.getElementById("existing-exam-checklist").innerHTML=rows.length?rows.map(({t,key,ex})=>`
     <label class="flex items-start gap-2 rounded-lg border border-[#E5E0D6] bg-white p-2.5 text-xs cursor-pointer">
@@ -24815,8 +24819,7 @@ function openExistingExamBatchModal() {
       <span class="${ex.completed?"text-[#46664E]":"text-[#7A5438]"} shrink-0">${ex.completed?"已完成":"已排定"}</span>
     </label>`).join(""):'<p class="p-3 text-xs text-[#7B7166]">此月份無已安排行程。</p>';
   form.querySelector('[type="submit"]').disabled=!rows.length;
-  form.classList.remove("hidden");
-  openModal("modal-exam-edit");
+  document.querySelectorAll("#existing-exam-checklist input").forEach(c=>{c.checked=selected.has(JSON.stringify([c.dataset.existingExam,c.dataset.eventKey]));});
 }
 
 function jumpToRosterCard(kind,id) {
@@ -24856,11 +24859,10 @@ function openExamEditModal(traineeId = "", examKey = "", selectedDate = "") {
   const tr = traineeId ? appState.trainees.find((t) => t.id === traineeId) : null;
   const existingExam = tr && examKey ? tr.exams?.[examKey] : null;
   document.getElementById("ee-note").value = existingExam?.note || "";
-  document.getElementById("form-exam-status-batch").classList.add("hidden");
+  setExamModalLayout(false);
   document.getElementById("ee-orig-key").dataset.traineeId=existingExam?tr.id:"";
   if (existingExam && isTraineeLocked(tr)) return;
-  document.getElementById("form-exam-edit").classList.remove("hidden");
-  document.getElementById("form-exam-batch").classList.add("hidden");
+  
   if (existingExam) {
     document.getElementById("ee-title").textContent = "\u7DE8\u8F2F\u884C\u7A0B\uFF0F\u6AA2\u5B9A\u9805\u76EE";
     document.getElementById("ee-mode").value = "edit";
@@ -24900,7 +24902,9 @@ function setBatchExamStatus(completed) {
 }
 function openBatchExamModal() {
   if (!isAdminLike()) return;
-  document.getElementById("form-exam-status-batch").classList.add("hidden");
+  setExamModalLayout(true);
+  document.getElementById("form-exam-status-batch").reset();
+  renderExistingExamBatch();
   const form = document.getElementById("form-exam-batch");
   form.reset();
   setBatchExamStatus(false);
@@ -24911,8 +24915,6 @@ function openBatchExamModal() {
           <span>${escapeHTML(t.initials)} ${escapeHTML(t.name)}</span>
         </label>`).join("");
   document.getElementById("ee-title").textContent = "\u6279\u6B21\u5B89\u6392\u884C\u7A0B";
-  document.getElementById("form-exam-edit").classList.add("hidden");
-  form.classList.remove("hidden");
   openModal("modal-exam-edit");
 }
 function setExamStatusPill(completed) {
@@ -25472,7 +25474,6 @@ function bindAllEvents() {
     }
   });
   document.getElementById("btn-open-schedule-exam").addEventListener("click", openBatchExamModal);
-  document.getElementById("btn-open-exam-status-batch").addEventListener("click",openExistingExamBatchModal);
   for (const [id,checked] of [["btn-existing-exam-all",true],["btn-existing-exam-clear",false]]) {
     document.getElementById(id).addEventListener("click",()=>document.querySelectorAll("#existing-exam-checklist input").forEach(c=>{c.checked=checked;}));
   }
@@ -25489,8 +25490,8 @@ function bindAllEvents() {
     if(events.some(ex=>!ex)) { showToast("行程已變更，請重新開啟後再操作。","error"); return; }
     events.forEach(ex=>{ex.completed=completed;});
     if(!await saveState()) return;
-    closeModal("modal-exam-edit");
     refreshAllViews();
+    renderExistingExamBatch();
     showToast("已批次更新 "+events.length+" 筆行程狀態","success");
   });
   document.getElementById("ee-exam-preset").addEventListener("change", (e) => {
@@ -25605,8 +25606,8 @@ function bindAllEvents() {
       return;
     }
     if (!await saveState()) return;
-    closeModal("modal-exam-edit");
     refreshAllViews();
+    renderExistingExamBatch(true);
     showToast(`\u5DF2\u6279\u6B21\u5957\u7528 ${appliedCount} \u7B46\u884C\u7A0B`, "success");
   });
   const scheduleMonthInput = document.getElementById("si-year-month");

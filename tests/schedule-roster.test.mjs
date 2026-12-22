@@ -4,7 +4,7 @@ const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const app = readFileSync(new URL('../supabase-check/app.js', import.meta.url), 'utf8');
 const sourceHtml = readFileSync(new URL('../supabase-check/index.html', import.meta.url), 'utf8');
 for (const script of [html.match(/<script type="module">([\s\S]*?)<\/script>/)[1],app]) {
-  const helper = script.slice(script.indexOf('function examTypeKey('),script.indexOf('function openExistingExamBatchModal('));
+  const helper = script.slice(script.indexOf('function examTypeKey('),script.indexOf('function setExamModalLayout('));
   const { examTypeKey, matchingExamKey, newExamKey } = new Function(helper+'\nreturn {examTypeKey, matchingExamKey, newExamKey}')();
   const existing = { written_exam: {date:'2026-12-15',label:'學科考核',completed:true}, written_exam__sample:{date:'2026-12-24',label:'學科考核',completed:false},custom_1:{date:'2026-12-24',label:'自訂測驗'} };
   assert.equal(examTypeKey('written_exam__sample'),'written_exam');
@@ -17,5 +17,5 @@ for (const script of [html.match(/<script type="module">([\s\S]*?)<\/script>/)[1
   assert.ok(script.includes('events.forEach(ex=>{ex.completed=completed;})'));
   assert.ok(script.includes('data-jump-instructor') && script.includes('data-jump-trainee'));
 }
-for (const markup of [html,sourceHtml]) assert.ok(markup.includes('id="form-exam-status-batch"')&&markup.includes('id="btn-open-exam-status-batch"'));
+for (const markup of [html,sourceHtml]) assert.ok(markup.includes('id="form-exam-status-batch"')&&markup.includes('id="exam-batch-panels"')&&!markup.includes('id="btn-open-exam-status-batch"'));
 console.log('Schedule and linked roster checks passed');

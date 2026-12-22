@@ -654,7 +654,6 @@ const uiState = {
       document.getElementById('btn-add-trainee').classList.toggle('hidden', !admin);
       document.getElementById('btn-add-instructor').classList.toggle('hidden', !admin);
       document.getElementById('btn-open-schedule-exam').classList.toggle('hidden', !admin);
-  document.getElementById("btn-open-exam-status-batch").classList.toggle("hidden", !admin);
       document.getElementById('btn-open-schedule-import').classList.toggle('hidden', !admin);
 
       switchTab(uiState.activeTab);
@@ -2043,17 +2042,22 @@ function matchingExamKey(exams,type,label,date,exclude="") {
 
 function newExamKey(type) { return `${type}__${crypto.randomUUID()}`; }
 
-function openExistingExamBatchModal() {
-  if (!isAdminLike()) return;
+function setExamModalLayout(batch) {
+ const panel=document.getElementById("exam-edit-panel");
+ panel.classList.toggle("max-w-lg",!batch);
+ panel.classList.toggle("max-w-5xl",batch);
+ const panels=document.getElementById("exam-batch-panels");
+ panels.classList.toggle("hidden",!batch);
+ panels.classList.toggle("grid",batch);
+ document.getElementById("form-exam-edit").classList.toggle("hidden",batch);
+}
+function renderExistingExamBatch(preserveSelection=false) {
+  const selected = new Set(preserveSelection ? [...document.querySelectorAll("#existing-exam-checklist input:checked")].map(c=>JSON.stringify([c.dataset.existingExam,c.dataset.eventKey])) : []);
   const month=`${uiState.calendarYear}-${String(uiState.calendarMonth+1).padStart(2,"0")}`;
   const rows=appState.trainees.filter(t=>!isHistoryTraineeStatus(t.status) && (uiState.calendarTraineeFilter==="ALL"||t.initials===uiState.calendarTraineeFilter))
     .flatMap(t=>Object.entries(t.exams||{}).filter(([k,ex])=>ex.date?.startsWith(month)).map(([key,ex])=>({t,key,ex})))
     .sort((a,b)=>a.ex.date.localeCompare(b.ex.date)||a.t.initials.localeCompare(b.t.initials)||a.ex.label.localeCompare(b.ex.label));
-  document.getElementById("ee-title").textContent="批次修改已安排行程狀態";
-  document.getElementById("form-exam-edit").classList.add("hidden");
-  document.getElementById("form-exam-batch").classList.add("hidden");
   const form=document.getElementById("form-exam-status-batch");
-  form.reset();
   document.getElementById("existing-exam-month").textContent=`${month}｜${rows.length} 筆行程`;
   document.getElementById("existing-exam-checklist").innerHTML=rows.length?rows.map(({t,key,ex})=>`
     <label class="flex items-start gap-2 rounded-lg border border-[#E5E0D6] bg-white p-2.5 text-xs cursor-pointer">
@@ -2062,8 +2066,7 @@ function openExistingExamBatchModal() {
       <span class="${ex.completed?"text-[#46664E]":"text-[#7A5438]"} shrink-0">${ex.completed?"已完成":"已排定"}</span>
     </label>`).join(""):'<p class="p-3 text-xs text-[#7B7166]">此月份無已安排行程。</p>';
   form.querySelector('[type="submit"]').disabled=!rows.length;
-  form.classList.remove("hidden");
-  openModal("modal-exam-edit");
+  document.querySelectorAll("#existing-exam-checklist input").forEach(c=>{c.checked=selected.has(JSON.stringify([c.dataset.existingExam,c.dataset.eventKey]));});
 }
 
 function jumpToRosterCard(kind,id) {
@@ -2105,11 +2108,10 @@ function openExamEditModal(traineeId = '', examKey = '', selectedDate = '') {
       const existingExam = tr && examKey ? tr.exams?.[examKey] : null;
 
       document.getElementById('ee-note').value = existingExam?.note || '';
-  document.getElementById("form-exam-status-batch").classList.add("hidden");
+  setExamModalLayout(false);
   document.getElementById("ee-orig-key").dataset.traineeId=existingExam?tr.id:"";
   if (existingExam && isTraineeLocked(tr)) return;
-      document.getElementById('form-exam-edit').classList.remove('hidden');
-      document.getElementById('form-exam-batch').classList.add('hidden');
+      
       if (existingExam) {
         document.getElementById('ee-title').textContent = '編輯行程／檢定項目';
         document.getElementById('ee-mode').value = 'edit';
@@ -2150,8 +2152,10 @@ function openExamEditModal(traineeId = '', examKey = '', selectedDate = '') {
     }
 
     function openBatchExamModal() {
-      if (!isAdminLike()) return;
-  document.getElementById("form-exam-status-batch").classList.add("hidden");
+  if (!isAdminLike()) return;
+  setExamModalLayout(true);
+  document.getElementById("form-exam-status-batch").reset();
+  renderExistingExamBatch();
       const form = document.getElementById('form-exam-batch');
       form.reset();
       setBatchExamStatus(false);
@@ -2162,9 +2166,7 @@ function openExamEditModal(traineeId = '', examKey = '', selectedDate = '') {
           <span>${escapeHTML(t.initials)} ${escapeHTML(t.name)}</span>
         </label>`).join('');
       document.getElementById('ee-title').textContent = '批次安排行程';
-      document.getElementById('form-exam-edit').classList.add('hidden');
-      form.classList.remove('hidden');
-      openModal('modal-exam-edit');
+      openModal("modal-exam-edit");
     }
 
     function setExamStatusPill(completed) {
@@ -2761,7 +2763,6 @@ function openExamEditModal(traineeId = '', examKey = '', selectedDate = '') {
       });
 
       document.getElementById('btn-open-schedule-exam').addEventListener('click', openBatchExamModal);
-  document.getElementById("btn-open-exam-status-batch").addEventListener("click",openExistingExamBatchModal);
   for (const [id,checked] of [["btn-existing-exam-all",true],["btn-existing-exam-clear",false]]) {
     document.getElementById(id).addEventListener("click",()=>document.querySelectorAll("#existing-exam-checklist input").forEach(c=>{c.checked=checked;}));
   }
@@ -2778,8 +2779,8 @@ function openExamEditModal(traineeId = '', examKey = '', selectedDate = '') {
     if(events.some(ex=>!ex)) { showToast("行程已變更，請重新開啟後再操作。","error"); return; }
     events.forEach(ex=>{ex.completed=completed;});
     if(!await saveState()) return;
-    closeModal("modal-exam-edit");
     refreshAllViews();
+    renderExistingExamBatch();
     showToast("已批次更新 "+events.length+" 筆行程狀態","success");
   });
       document.getElementById('ee-exam-preset').addEventListener('change', e => {
@@ -2896,8 +2897,8 @@ function openExamEditModal(traineeId = '', examKey = '', selectedDate = '') {
           return;
         }
         if (!await saveState()) return;
-        closeModal('modal-exam-edit');
         refreshAllViews();
+    renderExistingExamBatch(true);
         showToast(`已批次套用 ${appliedCount} 筆行程`, 'success');
       });
 
