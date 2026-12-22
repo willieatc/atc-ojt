@@ -24117,7 +24117,13 @@ async function buildCounselingDocx(view) {
         if (node.textContent.trim() || runs && !node.textContent.includes("\n")) runs += run(node, element);
       } else if (node.nodeName === "TABLE" || node.nodeName === "DIV" || node.nodeName === "P") {
         flush();
-        result += node.nodeName === "TABLE" ? table(node) : blocks(node, paragraphOptions);
+        if (node.nodeName === "TABLE") {
+          const next = node.nextElementSibling;
+          const approval = next?.tagName === "TABLE" && next.rows.length === 1 && next.rows[0].hasAttribute("data-word-approval-row") ? next.rows[0].querySelector("[data-word-approval]") : null;
+          result += table(node, approval);
+        } else {
+          result += blocks(node, paragraphOptions);
+        }
       } else if (node.nodeName === "BR") {
         runs += run(node, element);
       }
@@ -24126,48 +24132,66 @@ async function buildCounselingDocx(view) {
     if (!result) result = paragraph(element, "", paragraphOptions);
     return result;
   }
-  function table(element) {
-    const approval = element.querySelector(":scope > tbody > tr[data-word-approval-row] [data-word-approval]");
-    const isApproval = element.hasAttribute("data-word-approval");
+  function table(element, followingApproval = null) {
     const rows = [...element.rows].filter((row) => !row.hasAttribute("data-word-approval-row"));
-    const separator = '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="10" w:lineRule="exact"/></w:pPr></w:p>';
-    if (!rows.length) return approval ? separator + table(approval) : "";
+    if (!rows.length) return "";
+    const approval = element.querySelector(":scope > tbody > tr[data-word-approval-row] [data-word-approval]") || followingApproval;
     const gridRow = rows.find((row) => [...row.cells].every((cell) => cell.style.width.endsWith("%")));
-    const grid = [...gridRow?.cells || []].flatMap((cell) => Array(cell.colSpan).fill(Math.round(parseFloat(cell.style.width) * 102 / cell.colSpan)));
-    if (isApproval) grid.splice(0, grid.length, Math.round(pageTextWidth * 0.62), pageTextWidth - Math.round(pageTextWidth * 0.62));
+    const weights = [...gridRow?.cells || []].flatMap((cell) => Array(cell.colSpan).fill(parseFloat(cell.style.width) / cell.colSpan));
+    const weightTotal = weights.reduce((sum, weight) => sum + weight, 0);
+    let offset = 0;
+    const boundaries = [0, ...weights.map((weight) => {
+      offset += approval ? weight * pageTextWidth / weightTotal : Math.round(weight * 102);
+      return Math.round(offset);
+    })];
+    const split = Math.round(pageTextWidth * 0.62);
+    const wordBoundaries = approval ? [.../* @__PURE__ */ new Set([...boundaries, split])].sort((a, b) => a - b) : boundaries;
     const spans = /* @__PURE__ */ new Map();
     const borderSides = ["top", "left", "bottom", "right", "insideH", "insideV"];
-    const borders = isApproval || element.style.borderWidth ? "<w:tblBorders>" + borderSides.map((side) => isApproval && side.startsWith("inside") ? `<w:${side} w:val="nil"/>` : `<w:${side} w:val="single" w:sz="6" w:color="000000"/>`).join("") + "</w:tblBorders>" : "";
-    const rowXml = rows.map((row, index) => {
+    const borders = element.style.borderWidth ? "<w:tblBorders>" + borderSides.map((side) => `<w:${side} w:val="single" w:sz="6" w:color="000000"/>`).join("") + "</w:tblBorders>" : "";
+    function cellXml(from, to, body, merge = "", properties = "") {
+      const width2 = to - from;
+      const span = wordBoundaries.indexOf(to) - wordBoundaries.indexOf(from);
+      return `<w:tc><w:tcPr>${width2 ? `<w:tcW w:w="${width2}" w:type="dxa"/>` : ""}${span > 1 ? `<w:gridSpan w:val="${span}"/>` : ""}${merge}${properties}<w:vAlign w:val="top"/></w:tcPr>${body}</w:tc>`;
+    }
+    const bodyRows = rows.map((row) => {
       const cells = [...row.cells];
-      let columns = 0;
-      let result2 = "";
-      const cellXml = (length, merge, body) => {
-        const width2 = grid.slice(columns, columns + length).reduce((sum, value) => sum + value, 0);
-        columns += length;
-        return `<w:tc><w:tcPr>${width2 ? `<w:tcW w:w="${width2}" w:type="dxa"/>` : ""}${length > 1 ? `<w:gridSpan w:val="${length}"/>` : ""}${merge}<w:vAlign w:val="top"/></w:tcPr>${body}</w:tc>`;
-      };
-      while (cells.length || spans.has(columns)) {
-        const span = spans.get(columns);
+      let column = 0;
+      let result = "";
+      while (cells.length || spans.has(column)) {
+        const span = spans.get(column);
         if (span) {
-          if (--span.remaining === 0) spans.delete(columns);
-          result2 += cellXml(span.width, "<w:vMerge/>", "<w:p/>");
+          if (--span.remaining === 0) spans.delete(column);
+          result += cellXml(boundaries[column], boundaries[column + span.width], "<w:p/>", "<w:vMerge/>");
+          column += span.width;
           continue;
         }
         const cell = cells.shift();
-        if (cell.rowSpan > 1) spans.set(columns, { width: cell.colSpan, remaining: cell.rowSpan - 1 });
-        const keepWithNext = isApproval && index === 0;
-        let body = blocks(cell, { keepWithNext });
+        if (cell.rowSpan > 1) spans.set(column, { width: cell.colSpan, remaining: cell.rowSpan - 1 });
+        let body = blocks(cell);
         if (body.endsWith("</w:tbl>")) body += "<w:p/>";
-        result2 += cellXml(cell.colSpan, cell.rowSpan > 1 ? '<w:vMerge w:val="restart"/>' : "", body);
+        result += cellXml(
+          boundaries[column],
+          boundaries[column + cell.colSpan],
+          body,
+          cell.rowSpan > 1 ? '<w:vMerge w:val="restart"/>' : ""
+        );
+        column += cell.colSpan;
       }
-      const height = isApproval ? '<w:trHeight w:val="1050" w:hRule="atLeast"/>' : "";
-      return "<w:tr><w:trPr><w:cantSplit/>" + height + "</w:trPr>" + result2 + "</w:tr>";
+      return "<w:tr><w:trPr><w:cantSplit/></w:trPr>" + result + "</w:tr>";
     }).join("");
-    const gridXml = grid.map((width2) => `<w:gridCol w:w="${width2}"/>`).join("");
-    const width = isApproval ? `w:w="${pageTextWidth}" w:type="dxa"` : 'w:w="5000" w:type="pct"';
-    const result = `<w:tbl><w:tblPr><w:tblW ${width}/>${borders}<w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="${isApproval ? 120 : 45}" w:type="dxa"/><w:left w:w="85" w:type="dxa"/><w:bottom w:w="45" w:type="dxa"/><w:right w:w="85" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${gridXml}</w:tblGrid>${rowXml}</w:tbl>`;
-    return result + (approval ? separator + table(approval) : "");
+    const approvalRows = approval ? [...approval.rows].map((row, index) => {
+      const edges = index === 0 ? [0, split, pageTextWidth] : [0, pageTextWidth];
+      const cells = [...row.cells].map((cell, cellIndex) => {
+        const cellBorders = index === 0 ? cellIndex === 0 ? '<w:bottom w:val="nil"/><w:right w:val="nil"/>' : '<w:left w:val="nil"/><w:bottom w:val="nil"/>' : '<w:top w:val="nil"/>';
+        const properties = `<w:tcBorders>${cellBorders}</w:tcBorders><w:tcMar><w:top w:w="120" w:type="dxa"/></w:tcMar>`;
+        return cellXml(edges[cellIndex], edges[cellIndex + 1], blocks(cell, { keepWithNext: index === 0 }), "", properties);
+      }).join("");
+      return '<w:tr><w:trPr><w:cantSplit/><w:trHeight w:val="1050" w:hRule="atLeast"/></w:trPr>' + cells + "</w:tr>";
+    }).join("") : "";
+    const gridXml = wordBoundaries.slice(1).map((end, index) => `<w:gridCol w:w="${end - wordBoundaries[index]}"/>`).join("");
+    const width = approval ? `w:w="${pageTextWidth}" w:type="dxa"` : 'w:w="5000" w:type="pct"';
+    return `<w:tbl><w:tblPr><w:tblW ${width}/>${borders}<w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="45" w:type="dxa"/><w:left w:w="85" w:type="dxa"/><w:bottom w:w="45" w:type="dxa"/><w:right w:w="85" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${gridXml}</w:tblGrid>${bodyRows}${approvalRows}</w:tbl>`;
   }
   const zip = new JSZip();
   zip.file("[Content_Types].xml", '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>');
