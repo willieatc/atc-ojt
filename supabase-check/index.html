@@ -395,6 +395,10 @@ https://github.com/nodeca/pako/blob/main/LICENSE
                 class="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-[#7A5438] hover:bg-[#5E3F28] text-[#FDFCF9] text-xs font-semibold transition-colors">
                 <span>批次安排行程</span>
               </button>
+              <button type="button" id="btn-open-exam-status-batch"
+                class="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-[#7A5438] hover:bg-[#5E3F28] text-[#FDFCF9] text-xs font-semibold transition-colors">
+                <span>批次修改狀態</span>
+              </button>
               <button type="button" id="btn-open-schedule-import"
                 class="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-[#46664E] hover:bg-[#38533F] text-[#FDFCF9] text-xs font-semibold transition-colors">
                 <span>讀取學員班表</span>
@@ -1282,6 +1286,26 @@ https://github.com/nodeca/pako/blob/main/LICENSE
           <button type="submit" class="px-4 py-1.5 rounded-xl bg-[#7A5438] hover:bg-[#5E3F28] text-[#FDFCF9] text-xs font-semibold">批次套用行程</button>
         </div>
       </form>
+      <form id="form-exam-status-batch" class="hidden p-5 space-y-3.5 overflow-y-auto">
+        <div class="flex items-center justify-between">
+          <span id="existing-exam-month" class="text-xs font-semibold text-[#2D2620]"></span>
+          <div class="space-x-1.5">
+            <button type="button" id="btn-existing-exam-all" class="text-[11px] font-medium text-[#46664E] hover:underline">全選</button>
+            <button type="button" id="btn-existing-exam-clear" class="text-[11px] font-medium text-[#7B7166] hover:underline">清除</button>
+          </div>
+        </div>
+        <div id="existing-exam-checklist" class="space-y-2 max-h-72 overflow-y-auto p-2.5 rounded-xl border border-[#E5E0D6] bg-[#FAF8F3]"></div>
+        <label class="flex items-center justify-between rounded-xl border border-[#E5E0D6] bg-[#FAF8F3] px-3.5 py-2.5 text-xs font-medium">更新為
+          <select id="existing-exam-status" class="px-3 py-1.5 rounded-lg border border-[#D8D1C5] bg-white">
+            <option value="true">已完成</option><option value="false">已排定</option>
+          </select>
+        </label>
+        <div class="flex justify-end gap-2 pt-2 border-t border-[#ECE7DD]">
+          <button type="button" data-close-modal="modal-exam-edit" class="px-4 py-1.5 rounded-xl border border-[#D8D1C5] bg-white text-xs text-[#5C534A]">取消</button>
+          <button type="submit" class="px-4 py-1.5 rounded-xl bg-[#7A5438] hover:bg-[#5E3F28] text-[#FDFCF9] text-xs font-semibold disabled:opacity-50">套用狀態</button>
+        </div>
+      </form>
+
     </div>
   </div>
 

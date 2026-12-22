@@ -654,6 +654,7 @@ const uiState = {
       document.getElementById('btn-add-trainee').classList.toggle('hidden', !admin);
       document.getElementById('btn-add-instructor').classList.toggle('hidden', !admin);
       document.getElementById('btn-open-schedule-exam').classList.toggle('hidden', !admin);
+  document.getElementById("btn-open-exam-status-batch").classList.toggle("hidden", !admin);
       document.getElementById('btn-open-schedule-import').classList.toggle('hidden', !admin);
 
       switchTab(uiState.activeTab);
@@ -751,7 +752,7 @@ const uiState = {
         const badgeCls = a.role === '主訓'
           ? 'bg-[#EEF3EF] text-[#2E5238] border-[#C5D6C9]'
           : 'bg-[#FAF3E8] text-[#7A5438] border-[#E6D2B5]';
-        return `<span class="px-2 py-0.5 rounded-md border text-[11px] font-medium ${badgeCls}">${escapeHTML(a.role)}：${escapeHTML(inst.initials)} ${escapeHTML(inst.name)}</span>`;
+        return `<span class="px-2 py-0.5 rounded-md border text-[11px] font-medium ${badgeCls}">${escapeHTML(a.role)}：${canViewAllRosters() ? `<button type="button" data-jump-instructor="${escapeHTML(inst.id)}" class="hover:underline focus-visible:underline">${escapeHTML(inst.initials)} ${escapeHTML(inst.name)}</button>` : `${escapeHTML(inst.initials)} ${escapeHTML(inst.name)}`}</span>`;
       }).join('');
 
       return `
@@ -870,7 +871,7 @@ const uiState = {
         const badgeCls = role === '協訓'
           ? 'bg-[#FAF3E8] text-[#7A5438] border-[#E6D2B5]'
           : 'bg-[#EEF3EF] text-[#2E5238] border-[#C5D6C9]';
-        return `<span class="px-2 py-0.5 rounded-md border text-[11px] font-medium ${badgeCls}">${escapeHTML(role)}：${escapeHTML(tr.initials)} ${escapeHTML(tr.name)}</span>`;
+        return `<span class="px-2 py-0.5 rounded-md border text-[11px] font-medium ${badgeCls}">${escapeHTML(role)}：${canViewTrainee(tr) ? `<button type="button" data-jump-trainee="${escapeHTML(tr.id)}" class="hover:underline focus-visible:underline">${escapeHTML(tr.initials)} ${escapeHTML(tr.name)}</button>` : `${escapeHTML(tr.initials)} ${escapeHTML(tr.name)}`}</span>`;
       }).join('');
 
       return `
@@ -2031,7 +2032,69 @@ const uiState = {
       openModal('modal-instructor-detail');
     }
 
-    function openExamEditModal(traineeId = '', examKey = '', selectedDate = '') {
+    function examTypeKey(key) {
+  const type=String(key).split("__")[0];
+  return ["practical_stage","written_exam","english_practical","medical_check","practical_check"].includes(type)?type:"custom";
+}
+
+function matchingExamKey(exams,type,label,date,exclude="") {
+  return Object.keys(exams||{}).find(key=>key!==exclude && examTypeKey(key)===type && exams[key].date===date && (type!=="custom" || exams[key].label.trim()===label.trim()));
+}
+
+function newExamKey(type) { return `${type}__${crypto.randomUUID()}`; }
+
+function openExistingExamBatchModal() {
+  if (!isAdminLike()) return;
+  const month=`${uiState.calendarYear}-${String(uiState.calendarMonth+1).padStart(2,"0")}`;
+  const rows=appState.trainees.filter(t=>!isHistoryTraineeStatus(t.status) && (uiState.calendarTraineeFilter==="ALL"||t.initials===uiState.calendarTraineeFilter))
+    .flatMap(t=>Object.entries(t.exams||{}).filter(([k,ex])=>ex.date?.startsWith(month)).map(([key,ex])=>({t,key,ex})))
+    .sort((a,b)=>a.ex.date.localeCompare(b.ex.date)||a.t.initials.localeCompare(b.t.initials)||a.ex.label.localeCompare(b.ex.label));
+  document.getElementById("ee-title").textContent="批次修改已安排行程狀態";
+  document.getElementById("form-exam-edit").classList.add("hidden");
+  document.getElementById("form-exam-batch").classList.add("hidden");
+  const form=document.getElementById("form-exam-status-batch");
+  form.reset();
+  document.getElementById("existing-exam-month").textContent=`${month}｜${rows.length} 筆行程`;
+  document.getElementById("existing-exam-checklist").innerHTML=rows.length?rows.map(({t,key,ex})=>`
+    <label class="flex items-start gap-2 rounded-lg border border-[#E5E0D6] bg-white p-2.5 text-xs cursor-pointer">
+      <input type="checkbox" data-existing-exam="${escapeHTML(t.id)}" data-event-key="${escapeHTML(key)}" class="mt-0.5 accent-[#7A5438]">
+      <span class="flex-1 min-w-0"><span class="font-mono">${escapeHTML(ex.date)}</span>　${escapeHTML(t.initials)} ${escapeHTML(t.name)}<span class="block mt-1">${escapeHTML(ex.label)}</span></span>
+      <span class="${ex.completed?"text-[#46664E]":"text-[#7A5438]"} shrink-0">${ex.completed?"已完成":"已排定"}</span>
+    </label>`).join(""):'<p class="p-3 text-xs text-[#7B7166]">此月份無已安排行程。</p>';
+  form.querySelector('[type="submit"]').disabled=!rows.length;
+  form.classList.remove("hidden");
+  openModal("modal-exam-edit");
+}
+
+function jumpToRosterCard(kind,id) {
+  if (kind==="instructor") {
+    if (!canViewAllRosters()) return;
+    const inst=appState.instructors.find(i=>i.id===id);
+    if (!inst) return;
+    const archived=inst.status==="調職";
+    const tab=archived?"instructor-history":"instructors";
+    switchTab(tab);
+    if (!document.querySelector(`[data-open-instructor="${CSS.escape(id)}"]`)) {
+      document.getElementById(`search-${tab}`).value="";
+      renderInstructorRoster(archived);
+    }
+  } else {
+    const tr=appState.trainees.find(t=>t.id===id);
+    if (!canViewTrainee(tr)) return;
+    const archived=isHistoryTraineeStatus(tr.status);
+    switchTab(archived?"history":"trainees");
+    if (!archived && !document.querySelector(`[data-open-trainee="${CSS.escape(id)}"]`)) {
+      document.getElementById("filter-trainee-cohort").value="ALL";
+      renderTraineesGrid();
+    }
+  }
+  const card=document.querySelector(`[data-open-${kind}="${CSS.escape(id)}"]`);
+  if (card) {
+    card.scrollIntoView({block:"center",behavior:"smooth"});
+    card.querySelector("h3 button")?.focus({preventScroll:true});
+  }
+}
+function openExamEditModal(traineeId = '', examKey = '', selectedDate = '') {
       if (!isAdminLike()) return;
       document.getElementById('calendar-exam-tooltip').classList.add('hidden');
       const activeTrainees = appState.trainees.filter(t => !isHistoryTraineeStatus(t.status));
@@ -2042,6 +2105,9 @@ const uiState = {
       const existingExam = tr && examKey ? tr.exams?.[examKey] : null;
 
       document.getElementById('ee-note').value = existingExam?.note || '';
+  document.getElementById("form-exam-status-batch").classList.add("hidden");
+  document.getElementById("ee-orig-key").dataset.traineeId=existingExam?tr.id:"";
+  if (existingExam && isTraineeLocked(tr)) return;
       document.getElementById('form-exam-edit').classList.remove('hidden');
       document.getElementById('form-exam-batch').classList.add('hidden');
       if (existingExam) {
@@ -2049,7 +2115,7 @@ const uiState = {
         document.getElementById('ee-mode').value = 'edit';
         document.getElementById('ee-orig-key').value = examKey;
         sel.value = tr.id;
-        const presetOpt = [...document.getElementById('ee-exam-preset').options].find(o => o.value.startsWith(`${examKey}|`));
+        const presetOpt = [...document.getElementById('ee-exam-preset').options].find(o => o.value.startsWith(`${examTypeKey(examKey)}|`));
         if (presetOpt) {
           document.getElementById('ee-exam-preset').value = presetOpt.value;
           document.getElementById('ee-custom-label-wrap').classList.add('hidden');
@@ -2085,6 +2151,7 @@ const uiState = {
 
     function openBatchExamModal() {
       if (!isAdminLike()) return;
+  document.getElementById("form-exam-status-batch").classList.add("hidden");
       const form = document.getElementById('form-exam-batch');
       form.reset();
       setBatchExamStatus(false);
@@ -2694,6 +2761,27 @@ const uiState = {
       });
 
       document.getElementById('btn-open-schedule-exam').addEventListener('click', openBatchExamModal);
+  document.getElementById("btn-open-exam-status-batch").addEventListener("click",openExistingExamBatchModal);
+  for (const [id,checked] of [["btn-existing-exam-all",true],["btn-existing-exam-clear",false]]) {
+    document.getElementById(id).addEventListener("click",()=>document.querySelectorAll("#existing-exam-checklist input").forEach(c=>{c.checked=checked;}));
+  }
+  document.getElementById("form-exam-status-batch").addEventListener("submit",async e=>{
+    e.preventDefault();
+    if (!isAdminLike()) return;
+    const selected=[...document.querySelectorAll("#existing-exam-checklist input:checked")];
+    if (!selected.length) { showToast("請勾選需要修改的行程。","error"); return; }
+    const completed=document.getElementById("existing-exam-status").value==="true";
+    const events=selected.map(c=>{
+      const t=appState.trainees.find(t=>t.id===c.dataset.existingExam);
+      return t && !isHistoryTraineeStatus(t.status) ? t.exams?.[c.dataset.eventKey] : null;
+    });
+    if(events.some(ex=>!ex)) { showToast("行程已變更，請重新開啟後再操作。","error"); return; }
+    events.forEach(ex=>{ex.completed=completed;});
+    if(!await saveState()) return;
+    closeModal("modal-exam-edit");
+    refreshAllViews();
+    showToast("已批次更新 "+events.length+" 筆行程狀態","success");
+  });
       document.getElementById('ee-exam-preset').addEventListener('change', e => {
         document.getElementById('ee-custom-label-wrap').classList.toggle('hidden', !e.target.value.startsWith('custom|'));
       });
@@ -2712,13 +2800,17 @@ const uiState = {
         const label = rawKey === 'custom'
           ? (document.getElementById('ee-custom-label').value.trim() || '自訂行程')
           : rawLabel;
-        const key = rawKey === 'custom' ? `custom_${Date.now()}` : rawKey;
-        const origKey = document.getElementById('ee-orig-key').value;
-        if (origKey && origKey !== key && tr.exams) {
-          delete tr.exams[origKey];
-        }
-        tr.exams = tr.exams || {};
-        tr.exams[key] = {
+        const origKey = document.getElementById("ee-orig-key").value;
+    const origTraineeId = document.getElementById("ee-orig-key").dataset.traineeId;
+    const original = origKey ? appState.trainees.find(t=>t.id===origTraineeId) : null;
+    if (isTraineeLocked(tr) || (origKey && (!original?.exams?.[origKey] || isTraineeLocked(original)))) return;
+    const date = document.getElementById("ee-date").value;
+    const duplicate = matchingExamKey(tr.exams,rawKey,label,date,original===tr?origKey:"");
+    if (duplicate) { showToast("同一學員於此日期已有相同行程，請編輯原行程。","error"); return; }
+    const key = original===tr && examTypeKey(origKey)===rawKey ? origKey : newExamKey(rawKey);
+    if (original && (original!==tr || origKey!==key)) delete original.exams[origKey];
+    tr.exams = tr.exams || {};
+    tr.exams[key] = {
           label,
           date: document.getElementById('ee-date').value,
           note: document.getElementById('ee-note').value.trim(),
@@ -2735,7 +2827,7 @@ const uiState = {
 
       document.getElementById('btn-ee-delete').addEventListener('click', async () => {
         if (!isAdminLike()) return;
-        const traineeId = document.getElementById('ee-trainee-select').value;
+        const traineeId = document.getElementById("ee-orig-key").dataset.traineeId;
         const origKey = document.getElementById('ee-orig-key').value;
         const tr = appState.trainees.find(t => t.id === traineeId);
         const event = tr?.exams?.[origKey];
@@ -2786,11 +2878,11 @@ const uiState = {
           const label = itemKey === 'custom'
             ? (document.getElementById('batch-custom-label').value.trim() || '自訂行程')
             : chk.dataset.batchLabel;
-          const saveKey = itemKey === 'custom' ? `custom_${Date.now()}` : itemKey;
-          selectedTraineeIds.forEach(tid => {
-            const tr = appState.trainees.find(t => t.id === tid);
-            if (!tr) return;
-            tr.exams = tr.exams || {};
+          selectedTraineeIds.forEach(tid=>{
+        const tr=appState.trainees.find(t=>t.id===tid);
+        if (!tr || isHistoryTraineeStatus(tr.status)) return;
+        tr.exams=tr.exams||{};
+        const saveKey=matchingExamKey(tr.exams,itemKey,label,dateVal)||newExamKey(itemKey);
             tr.exams[saveKey] = {
               label, date: dateVal,
               note: batchNote || tr.exams[saveKey]?.note || '',
@@ -4160,7 +4252,9 @@ const uiState = {
         }
 
         if (e.target.closest('[data-trainee-card-status], [data-instructor-card-status]')) return;
-        const openTraineeBtn = e.target.closest('[data-open-trainee]');
+        const jump=e.target.closest("[data-jump-instructor], [data-jump-trainee]");
+  if (jump) { jumpToRosterCard(jump.hasAttribute("data-jump-instructor")?"instructor":"trainee",jump.dataset.jumpInstructor||jump.dataset.jumpTrainee); return; }
+  const openTraineeBtn = e.target.closest('[data-open-trainee]');
         if (openTraineeBtn) {
           openTraineeDetailModal(openTraineeBtn.dataset.openTrainee);
           return;
