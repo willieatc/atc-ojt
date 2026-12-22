@@ -344,6 +344,10 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 
       <!-- 主內容工作區 -->
       <main class="flex-1 min-w-0 p-4 sm:p-6 lg:p-8">
+        <div class="mb-3 flex flex-wrap items-center justify-end gap-2 text-[11px] text-[#5C534A]">
+          <span id="cloud-read-time" role="status" aria-live="polite">最後讀取：尚未同步</span>
+          <button type="button" id="btn-refresh-cloud" class="px-3 py-1.5 rounded-lg border border-[#D8D1C5] bg-white hover:bg-[#F3EFE7] font-semibold">重新整理資料</button>
+        </div>
 
         <!-- 訓練期程月曆分頁 -->
         <section id="tab-calendar" aria-labelledby="ui-calendar-title" class="hidden bg-[#FDFCF9] rounded-2xl border border-[#DFD9CE] overflow-hidden">
@@ -773,11 +777,11 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 
         <div class="space-y-3">
           <div>
-            <label for="cf-summary" class="block text-xs font-medium text-[#5C534A] mb-1">綜合考評 Written Comments</label>
+            <label for="cf-summary" class="block text-xs font-medium text-[#5C534A] mb-1">綜合考評 WRITTEN COMMENTS</label>
             <textarea id="cf-summary" rows="3" required class="w-full px-3 py-2 text-sm rounded-xl border border-[#D8D1C5] bg-white"></textarea>
           </div>
           <div>
-            <label for="cf-course-content" class="block text-xs font-medium text-[#5C534A] mb-1">授課內容簡介，受訓人員討論綱要 Classroom Instruction, Briefing Material and Discussion of Student’s Performance</label>
+            <label for="cf-course-content" class="block text-xs font-medium text-[#5C534A] mb-1">授課內容簡介，受訓人員討論綱要 CLASSROOM INSTRUCTION, BRIEFING MATERIAL AND DISCUSSION OF STUDENT’S PERFORMANCE</label>
             <textarea id="cf-course-content" rows="3" required class="w-full px-3 py-2 text-sm rounded-xl border border-[#D8D1C5] bg-white"></textarea>
           </div>
         </div>
@@ -1152,7 +1156,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 
   <!-- 彈窗 12：行程與檢定安排／編輯彈窗 -->
   <div id="modal-exam-edit" data-dismiss-on-backdrop role="dialog" aria-modal="true" aria-labelledby="ee-title" class="hidden fixed inset-0 z-[60] bg-[#2C241E]/50 backdrop-blur-[2px] flex items-center justify-center p-4">
-    <div class="w-full max-w-lg max-h-[92vh] bg-[#FDFCF9] rounded-2xl border border-[#DFD9CE] shadow-xl flex flex-col overflow-hidden">
+    <div id="exam-edit-panel" class="w-full max-w-lg max-h-[92vh] bg-[#FDFCF9] rounded-2xl border border-[#DFD9CE] shadow-xl flex flex-col overflow-hidden">
       <div class="px-5 py-4 bg-[#F8F6F1] border-b border-[#E5E0D6] flex items-center justify-between shrink-0">
         <h3 id="ee-title" class="text-sm font-semibold text-[#2D2620]">安排行程</h3>
         <button type="button" data-close-modal="modal-exam-edit" class="p-1.5 rounded-lg text-[#7B7166]">✕</button>
@@ -1204,7 +1208,9 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         </div>
       </form>
 
-      <form id="form-exam-batch" class="hidden p-5 space-y-4 overflow-y-auto">
+      <div id="exam-batch-panels" class="hidden min-h-0 flex-1 overflow-y-auto md:grid-cols-2">
+      <form id="form-exam-batch" class="min-w-0 p-5 space-y-4">
+        <h4 class="text-sm font-semibold text-[#2D2620]">安排行程</h4>
         <div class="space-y-2">
           <div class="flex items-center justify-between">
             <span class="text-xs font-semibold text-[#2D2620]">選擇學員</span>
@@ -1212,10 +1218,6 @@ https://github.com/nodeca/pako/blob/main/LICENSE
               <button type="button" id="btn-batch-select-all" class="text-[11px] font-medium text-[#46664E] hover:underline">全選</button>
               <button type="button" id="btn-batch-clear-all" class="text-[11px] font-medium text-[#7B7166] hover:underline">清除</button>
             </div>
-          </div>
-          <div class="flex items-center justify-between rounded-lg bg-[#FAF8F3] px-3 py-2">
-            <span class="text-xs font-semibold">行程狀態</span>
-            <button type="button" id="btn-batch-status" role="switch" aria-label="批次行程已完成" aria-checked="false" class="rounded-full border px-3 py-1 text-xs font-semibold">已排定</button>
           </div>
           <div id="batch-trainees-checklist" class="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-32 overflow-y-auto p-2.5 rounded-xl border border-[#E5E0D6] bg-[#FAF8F3]"></div>
         </div>
@@ -1278,6 +1280,31 @@ https://github.com/nodeca/pako/blob/main/LICENSE
           <button type="submit" class="px-4 py-1.5 rounded-xl bg-[#7A5438] hover:bg-[#5E3F28] text-[#FDFCF9] text-xs font-semibold">批次套用行程</button>
         </div>
       </form>
+      <form id="form-exam-status-batch" class="min-w-0 p-5 space-y-3.5 border-t md:border-t-0 md:border-l border-[#E5E0D6]">
+        <h4 class="text-sm font-semibold text-[#2D2620]">修改狀態</h4>
+        <div class="flex items-center justify-between">
+          <span id="existing-exam-month" class="text-xs font-semibold text-[#2D2620]"></span>
+          <div class="space-x-1.5">
+            <button type="button" id="btn-existing-exam-all" class="text-[11px] font-medium text-[#46664E] hover:underline">全選</button>
+            <button type="button" id="btn-existing-exam-clear" class="text-[11px] font-medium text-[#7B7166] hover:underline">清除</button>
+          </div>
+        </div>
+        <label for="existing-exam-filter" class="flex items-center justify-between gap-2 text-xs font-medium text-[#5C534A]">行程篩選
+          <select id="existing-exam-filter" class="min-w-0 flex-1 px-3 py-1.5 text-xs rounded-lg border border-[#D8D1C5] bg-white"><option value="">全部行程</option></select>
+        </label>
+        <div id="existing-exam-checklist" class="space-y-2 max-h-72 overflow-y-auto p-2.5 rounded-xl border border-[#E5E0D6] bg-[#FAF8F3]"></div>
+        <label class="flex items-center justify-between rounded-xl border border-[#E5E0D6] bg-[#FAF8F3] px-3.5 py-2.5 text-xs font-medium">更新為
+          <select id="existing-exam-status" class="px-3 py-1.5 rounded-lg border border-[#D8D1C5] bg-white">
+            <option value="true">已完成</option><option value="false">已排定</option>
+          </select>
+        </label>
+        <div class="flex justify-end gap-2 pt-2 border-t border-[#ECE7DD]">
+          <button type="button" data-close-modal="modal-exam-edit" class="px-4 py-1.5 rounded-xl border border-[#D8D1C5] bg-white text-xs text-[#5C534A]">取消</button>
+          <button type="submit" class="px-4 py-1.5 rounded-xl bg-[#7A5438] hover:bg-[#5E3F28] text-[#FDFCF9] text-xs font-semibold disabled:opacity-50">套用狀態</button>
+        </div>
+      </form>
+      </div>
+
     </div>
   </div>
 
@@ -23199,11 +23226,30 @@ var pendingDeleteTarget = null;
 var pendingHistoricalTraineeStatus = null;
 var parsedScheduleBuffer = [];
 var currentViewingRecordCtx = { traineeId: "", recordId: "" };
+function taipeiDateISO(date = new Date()) {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(date);
+  const get = type => parts.find(part => part.type === type).value;
+  return get("year") + "-" + get("month") + "-" + get("day");
+}
+function markCloudRead() {
+  document.getElementById("cloud-read-time").textContent = "最後讀取：" + new Intl.DateTimeFormat("zh-TW", {
+    timeZone: "Asia/Taipei", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false
+  }).format(new Date());
+}
+function traineeHasFormalRecords(trainee) {
+  return Boolean(trainee?.counselingRecords?.length);
+}
+function resolveShiftPosition(code, previousShifts) {
+  const normalized = String(code || "").trim().toUpperCase();
+  const previous = previousShifts.find(item => String(item.code || "").trim().toUpperCase() === normalized);
+  const defaultEntry = DEFAULT_SHIFT_HOURS.find(item => item.code === normalized);
+  return previous?.position || defaultEntry?.position || "LC";
+}
 var uiState = {
   activeTab: "trainees",
   userSort: { key: "", direction: 1 },
-  calendarYear: 2026,
-  calendarMonth: 11,
+  calendarYear: Number(taipeiDateISO().slice(0, 4)),
+  calendarMonth: Number(taipeiDateISO().slice(5, 7)) - 1,
   calendarCollapsed: false,
   showExamLayer: true,
   showShiftLayer: true,
@@ -23255,7 +23301,7 @@ function renderMergedCalendar() {
   const firstDay = (new Date(year, month, 1).getDay() + 6) % 7;
   const daysInMonth = new Date(year, month + 1, 0).getDate();
   const weekdays = ["\u4E00", "\u4E8C", "\u4E09", "\u56DB", "\u4E94", "\u516D", "\u65E5"];
-  const todayIso = "2026-12-16";
+  const todayIso = taipeiDateISO();
   const canEdit = isAdminLike();
   let cells = weekdays.map(
     (w, idx) => `<div class="text-center text-[11px] font-semibold ${idx >= 5 ? "text-[#8C5A3C]" : "text-[#7B7166]"} py-1">${w}</div>`
@@ -23559,7 +23605,7 @@ function renderTraineeCard(tr, archived = false) {
     const inst = appState.instructors.find((i) => i.id === a.instructorId);
     if (!inst) return "";
     const badgeCls = a.role === "\u4E3B\u8A13" ? "bg-[#EEF3EF] text-[#2E5238] border-[#C5D6C9]" : "bg-[#FAF3E8] text-[#7A5438] border-[#E6D2B5]";
-    return `<span class="px-2 py-0.5 rounded-md border text-[11px] font-medium ${badgeCls}">${escapeHTML(a.role)}\uFF1A${escapeHTML(inst.initials)} ${escapeHTML(inst.name)}</span>`;
+    return `<span class="px-2 py-0.5 rounded-md border text-[11px] font-medium ${badgeCls}">${escapeHTML(a.role)}\uFF1A${canViewAllRosters() ? `<button type="button" data-jump-instructor="${escapeHTML(inst.id)}" class="hover:underline focus-visible:underline">${escapeHTML(inst.initials)} ${escapeHTML(inst.name)}</button>` : `${escapeHTML(inst.initials)} ${escapeHTML(inst.name)}`}</span>`;
   }).join("");
   return `
         <div data-open-trainee="${escapeHTML(tr.id)}" class="relative cursor-pointer rounded-2xl border border-[#E5E0D6] bg-white hover:border-[#7A5438] shadow-2xs p-2 sm:p-4 flex flex-col justify-between gap-3.5 transition-all">
@@ -23653,7 +23699,7 @@ function renderInstructorCard(inst, archived = false) {
   const badges = assignedTrainees.map((tr) => {
     const role = (tr.assignments || []).find((a) => a.instructorId === inst.id)?.role || "\u6307\u5C0E";
     const badgeCls = role === "\u5354\u8A13" ? "bg-[#FAF3E8] text-[#7A5438] border-[#E6D2B5]" : "bg-[#EEF3EF] text-[#2E5238] border-[#C5D6C9]";
-    return `<span class="px-2 py-0.5 rounded-md border text-[11px] font-medium ${badgeCls}">${escapeHTML(role)}\uFF1A${escapeHTML(tr.initials)} ${escapeHTML(tr.name)}</span>`;
+    return `<span class="px-2 py-0.5 rounded-md border text-[11px] font-medium ${badgeCls}">${escapeHTML(role)}\uFF1A${canViewTrainee(tr) ? `<button type="button" data-jump-trainee="${escapeHTML(tr.id)}" class="hover:underline focus-visible:underline">${escapeHTML(tr.initials)} ${escapeHTML(tr.name)}</button>` : `${escapeHTML(tr.initials)} ${escapeHTML(tr.name)}`}</span>`;
   }).join("");
   return `
         <div data-open-instructor="${escapeHTML(inst.id)}" class="relative cursor-pointer rounded-2xl border border-[#E5E0D6] bg-white hover:border-[#46664E] shadow-2xs p-2 sm:p-3 flex flex-col justify-between gap-2.5 transition-all">
@@ -24010,11 +24056,11 @@ function buildCounselingWordHTML(tr, rec) {
               <td colspan="3" style="padding:2pt 0;vertical-align:top;">\u55AE\u4F4D Facility: &nbsp;${facilityName}</td>
             </tr>
             <tr>
-              <td style="width:27%;padding:2pt 4pt 2pt 0;vertical-align:top;">
-                <div>\u59D3\u540D &nbsp;&nbsp;&nbsp;&nbsp;${escapeHTML(tr.name)}</div>
+              <td style="width:30%;padding:2pt 4pt 2pt 0;vertical-align:top;">
+                <div style="white-space:nowrap;">\u59D3\u540D &nbsp;&nbsp;${escapeHTML(tr.name)}</div>
                 <div>Name:</div>
               </td>
-              <td style="width:45%;padding:2pt 4pt;vertical-align:top;white-space:nowrap;">
+              <td style="width:42%;padding:2pt 4pt;vertical-align:top;white-space:nowrap;">
                 <div>\u65E5\u671F: &nbsp;${escapeHTML(rocStart)}~${escapeHTML(rocEnd)}</div>
                 <div>Date:</div>
               </td>
@@ -24077,7 +24123,7 @@ function buildCounselingWordHTML(tr, rec) {
             </tr>
             <tr>
               <td colspan="7" style="border:1pt solid #000;padding:6pt;vertical-align:top;font-size:11pt;line-height:1.45;">
-                <div style="font-weight:bold;margin-bottom:45pt;">\u53D7\u8A13\u4EBA\u54E1\u610F\u898B STUDENTS COMMENTS</div>
+                <div style="font-weight:bold;margin-bottom:45pt;">\u53D7\u8A13\u4EBA\u54E1\u610F\u898B STUDENT'S COMMENTS</div>
                 <table style="width:100%;border-collapse:collapse;font-size:11pt;">
                   <tr>
                     <td style="width:50%;vertical-align:top;padding-bottom:28pt;">\u53D7\u8A13\u4EBA\u54E1\u7C3D\u540D Signature of Student</td>
@@ -24737,6 +24783,78 @@ function openInstructorDetailModal(instructorId) {
   document.getElementById("btn-save-instructor-assign").classList.toggle("hidden", !editable);
   openModal("modal-instructor-detail");
 }
+function examTypeKey(key) {
+  const type=String(key).split("__")[0];
+  return ["practical_stage","written_exam","english_practical","medical_check","practical_check"].includes(type)?type:"custom";
+}
+
+function matchingExamKey(exams,type,label,date,exclude="") {
+  return Object.keys(exams||{}).find(key=>key!==exclude && examTypeKey(key)===type && exams[key].date===date && (type!=="custom" || exams[key].label.trim()===label.trim()));
+}
+
+function newExamKey(type) { return `${type}__${crypto.randomUUID()}`; }
+
+function setExamModalLayout(batch) {
+ const panel=document.getElementById("exam-edit-panel");
+ panel.classList.toggle("max-w-lg",!batch);
+ panel.classList.toggle("max-w-5xl",batch);
+ const panels=document.getElementById("exam-batch-panels");
+ panels.classList.toggle("hidden",!batch);
+ panels.classList.toggle("grid",batch);
+ document.getElementById("form-exam-edit").classList.toggle("hidden",batch);
+}
+function renderExistingExamBatch(preserveSelection=false) {
+  const selected = new Set(preserveSelection ? [...document.querySelectorAll("#existing-exam-checklist input:checked")].map(c=>JSON.stringify([c.dataset.existingExam,c.dataset.eventKey])) : []);
+  const month=`${uiState.calendarYear}-${String(uiState.calendarMonth+1).padStart(2,"0")}`;
+  const allRows=appState.trainees.filter(t=>!isHistoryTraineeStatus(t.status) && (uiState.calendarTraineeFilter==="ALL"||t.initials===uiState.calendarTraineeFilter))
+    .flatMap(t=>Object.entries(t.exams||{}).filter(([k,ex])=>ex.date?.startsWith(month)).map(([key,ex])=>({t,key,ex})))
+    .sort((a,b)=>a.ex.date.localeCompare(b.ex.date)||a.t.initials.localeCompare(b.t.initials)||a.ex.label.localeCompare(b.ex.label));
+  const filter=document.getElementById("existing-exam-filter");
+  const previous=filter.value;
+  const labels=[...new Set(allRows.map(({ex})=>ex.label))].sort((a,b)=>a.localeCompare(b,"zh-Hant"));
+  filter.replaceChildren(new Option("全部行程",""),...labels.map(label=>new Option(label,label)));
+  filter.value=labels.includes(previous)?previous:"";
+  const rows=allRows.filter(({ex})=>!filter.value||ex.label===filter.value);
+  const form=document.getElementById("form-exam-status-batch");
+  document.getElementById("existing-exam-month").textContent=filter.value? `${month}｜${rows.length} / ${allRows.length} 筆行程`:`${month}｜${rows.length} 筆行程`;
+  document.getElementById("existing-exam-checklist").innerHTML=rows.length?rows.map(({t,key,ex})=>`
+    <label class="flex items-start gap-2 rounded-lg border border-[#E5E0D6] bg-white p-2.5 text-xs cursor-pointer">
+      <input type="checkbox" data-existing-exam="${escapeHTML(t.id)}" data-event-key="${escapeHTML(key)}" class="mt-0.5 accent-[#7A5438]">
+      <span class="flex-1 min-w-0"><span class="font-mono">${escapeHTML(ex.date)}</span>　${escapeHTML(t.initials)} ${escapeHTML(t.name)}<span class="block mt-1">${escapeHTML(ex.label)}</span></span>
+      <span class="${ex.completed?"text-[#46664E]":"text-[#7A5438]"} shrink-0">${ex.completed?"已完成":"已排定"}</span>
+    </label>`).join(""):'<p class="p-3 text-xs text-[#7B7166]">此月份無已安排行程。</p>';
+  form.querySelector('[type="submit"]').disabled=!rows.length;
+  document.querySelectorAll("#existing-exam-checklist input").forEach(c=>{c.checked=selected.has(JSON.stringify([c.dataset.existingExam,c.dataset.eventKey]));});
+}
+
+function jumpToRosterCard(kind,id) {
+  if (kind==="instructor") {
+    if (!canViewAllRosters()) return;
+    const inst=appState.instructors.find(i=>i.id===id);
+    if (!inst) return;
+    const archived=inst.status==="調職";
+    const tab=archived?"instructor-history":"instructors";
+    switchTab(tab);
+    if (!document.querySelector(`[data-open-instructor="${CSS.escape(id)}"]`)) {
+      document.getElementById(`search-${tab}`).value="";
+      renderInstructorRoster(archived);
+    }
+  } else {
+    const tr=appState.trainees.find(t=>t.id===id);
+    if (!canViewTrainee(tr)) return;
+    const archived=isHistoryTraineeStatus(tr.status);
+    switchTab(archived?"history":"trainees");
+    if (!archived && !document.querySelector(`[data-open-trainee="${CSS.escape(id)}"]`)) {
+      document.getElementById("filter-trainee-cohort").value="ALL";
+      renderTraineesGrid();
+    }
+  }
+  const card=document.querySelector(`[data-open-${kind}="${CSS.escape(id)}"]`);
+  if (card) {
+    card.scrollIntoView({block:"center",behavior:"smooth"});
+    card.querySelector("h3 button")?.focus({preventScroll:true});
+  }
+}
 function openExamEditModal(traineeId = "", examKey = "", selectedDate = "") {
   if (!isAdminLike()) return;
   document.getElementById("calendar-exam-tooltip").classList.add("hidden");
@@ -24746,14 +24864,16 @@ function openExamEditModal(traineeId = "", examKey = "", selectedDate = "") {
   const tr = traineeId ? appState.trainees.find((t) => t.id === traineeId) : null;
   const existingExam = tr && examKey ? tr.exams?.[examKey] : null;
   document.getElementById("ee-note").value = existingExam?.note || "";
-  document.getElementById("form-exam-edit").classList.remove("hidden");
-  document.getElementById("form-exam-batch").classList.add("hidden");
+  setExamModalLayout(false);
+  document.getElementById("ee-orig-key").dataset.traineeId=existingExam?tr.id:"";
+  if (existingExam && isTraineeLocked(tr)) return;
+  
   if (existingExam) {
     document.getElementById("ee-title").textContent = "\u7DE8\u8F2F\u884C\u7A0B\uFF0F\u6AA2\u5B9A\u9805\u76EE";
     document.getElementById("ee-mode").value = "edit";
     document.getElementById("ee-orig-key").value = examKey;
     sel.value = tr.id;
-    const presetOpt = [...document.getElementById("ee-exam-preset").options].find((o) => o.value.startsWith(`${examKey}|`));
+    const presetOpt = [...document.getElementById("ee-exam-preset").options].find((o) => o.value.startsWith(`${examTypeKey(examKey)}|`));
     if (presetOpt) {
       document.getElementById("ee-exam-preset").value = presetOpt.value;
       document.getElementById("ee-custom-label-wrap").classList.add("hidden");
@@ -24762,7 +24882,7 @@ function openExamEditModal(traineeId = "", examKey = "", selectedDate = "") {
       document.getElementById("ee-custom-label-wrap").classList.remove("hidden");
       document.getElementById("ee-custom-label").value = existingExam.label;
     }
-    document.getElementById("ee-date").value = existingExam.date || "2026-12-20";
+    document.getElementById("ee-date").value = existingExam.date || taipeiDateISO();
     setExamStatusPill(Boolean(existingExam.completed));
     document.getElementById("btn-ee-delete").classList.remove("hidden");
   } else {
@@ -24779,17 +24899,14 @@ function openExamEditModal(traineeId = "", examKey = "", selectedDate = "") {
   }
   openModal("modal-exam-edit");
 }
-function setBatchExamStatus(completed) {
-  const button = document.getElementById("btn-batch-status");
-  button.setAttribute("aria-checked", String(completed));
-  button.textContent = completed ? "\u5DF2\u5B8C\u6210" : "\u5DF2\u6392\u5B9A";
-  button.classList.toggle("bg-[#EEF3EF]", completed);
-}
+
 function openBatchExamModal() {
   if (!isAdminLike()) return;
+  setExamModalLayout(true);
+  document.getElementById("form-exam-status-batch").reset();
+  renderExistingExamBatch();
   const form = document.getElementById("form-exam-batch");
   form.reset();
-  setBatchExamStatus(false);
   const activeTrainees = appState.trainees.filter((t) => !isHistoryTraineeStatus(t.status));
   document.getElementById("batch-trainees-checklist").innerHTML = activeTrainees.map((t) => `
         <label class="inline-flex items-center gap-1.5 text-xs text-[#2D2620] cursor-pointer">
@@ -24797,8 +24914,6 @@ function openBatchExamModal() {
           <span>${escapeHTML(t.initials)} ${escapeHTML(t.name)}</span>
         </label>`).join("");
   document.getElementById("ee-title").textContent = "\u6279\u6B21\u5B89\u6392\u884C\u7A0B";
-  document.getElementById("form-exam-edit").classList.add("hidden");
-  form.classList.remove("hidden");
   openModal("modal-exam-edit");
 }
 function setExamStatusPill(completed) {
@@ -25063,6 +25178,7 @@ function bindAllEvents() {
   async function completeLogin(user) {
     appState = await backend.readState(user, defaultSettings);
     committedState = structuredClone(appState);
+        markCloudRead();
     currentUser = user;
     refreshAllViews();
     showToast(isAdministrator() ? "\u6B61\u8FCE\u56DE\u4F86\uFF0C\u7BA1\u7406\u8005" : `\u6B61\u8FCE\u56DE\u4F86\uFF0C${user.initials} ${user.name}`, "success");
@@ -25163,10 +25279,41 @@ function bindAllEvents() {
       authenticating = false;
     }
   });
+  document.getElementById("btn-refresh-cloud").addEventListener("click", async () => {
+    if (!currentUser || saving || authenticating) return;
+    if (document.querySelector('[role="dialog"]:not(.hidden)') || counselingDraft) {
+      showToast("請先儲存或關閉目前表單，再重新整理資料。", "info");
+      return;
+    }
+    authenticating = true;
+    const button = document.getElementById("btn-refresh-cloud");
+    button.disabled = true;
+    try {
+      const verified = await backend.restoreSession();
+      if (!verified || !verified.passwordChanged || verified.id !== currentUser.id || verified.role !== currentUser.role) {
+        location.reload();
+        return;
+      }
+      const latest = await backend.readState(verified, defaultSettings);
+      currentUser = verified;
+      appState = latest;
+      committedState = structuredClone(latest);
+      uiState.historyUnlocked = false;
+      markCloudRead();
+      refreshAllViews();
+      showToast("已重新讀取雲端資料。", "success");
+    } catch (error) {
+      showToast(error.message || "重新整理失敗，請稍後再試。", "error");
+    } finally {
+      button.disabled = false;
+      authenticating = false;
+    }
+  });
   document.getElementById("btn-logout").addEventListener("click", async () => {
     if (!await closeCounselingDraft()) return;
     currentUser = null;
-    appState = emptyState();
+        document.getElementById("cloud-read-time").textContent = "最後讀取：尚未同步";
+        appState = emptyState();
     committedState = structuredClone(appState);
     authenticating = true;
     const logout = backend.signOut().catch(() => {
@@ -25326,6 +25473,27 @@ function bindAllEvents() {
     }
   });
   document.getElementById("btn-open-schedule-exam").addEventListener("click", openBatchExamModal);
+  document.getElementById("existing-exam-filter").addEventListener("change",()=>renderExistingExamBatch(true));
+  for (const [id,checked] of [["btn-existing-exam-all",true],["btn-existing-exam-clear",false]]) {
+    document.getElementById(id).addEventListener("click",()=>document.querySelectorAll("#existing-exam-checklist input").forEach(c=>{c.checked=checked;}));
+  }
+  document.getElementById("form-exam-status-batch").addEventListener("submit",async e=>{
+    e.preventDefault();
+    if (!isAdminLike()) return;
+    const selected=[...document.querySelectorAll("#existing-exam-checklist input:checked")];
+    if (!selected.length) { showToast("請勾選需要修改的行程。","error"); return; }
+    const completed=document.getElementById("existing-exam-status").value==="true";
+    const events=selected.map(c=>{
+      const t=appState.trainees.find(t=>t.id===c.dataset.existingExam);
+      return t && !isHistoryTraineeStatus(t.status) ? t.exams?.[c.dataset.eventKey] : null;
+    });
+    if(events.some(ex=>!ex)) { showToast("行程已變更，請重新開啟後再操作。","error"); return; }
+    events.forEach(ex=>{ex.completed=completed;});
+    if(!await saveState()) return;
+    refreshAllViews();
+    renderExistingExamBatch();
+    showToast("已批次更新 "+events.length+" 筆行程狀態","success");
+  });
   document.getElementById("ee-exam-preset").addEventListener("change", (e) => {
     document.getElementById("ee-custom-label-wrap").classList.toggle("hidden", !e.target.value.startsWith("custom|"));
   });
@@ -25342,11 +25510,15 @@ function bindAllEvents() {
     const presetVal = document.getElementById("ee-exam-preset").value;
     const [rawKey, rawLabel] = presetVal.split("|");
     const label = rawKey === "custom" ? document.getElementById("ee-custom-label").value.trim() || "\u81EA\u8A02\u884C\u7A0B" : rawLabel;
-    const key = rawKey === "custom" ? `custom_${Date.now()}` : rawKey;
     const origKey = document.getElementById("ee-orig-key").value;
-    if (origKey && origKey !== key && tr.exams) {
-      delete tr.exams[origKey];
-    }
+    const origTraineeId = document.getElementById("ee-orig-key").dataset.traineeId;
+    const original = origKey ? appState.trainees.find(t=>t.id===origTraineeId) : null;
+    if (isTraineeLocked(tr) || (origKey && (!original?.exams?.[origKey] || isTraineeLocked(original)))) return;
+    const date = document.getElementById("ee-date").value;
+    const duplicate = matchingExamKey(tr.exams,rawKey,label,date,original===tr?origKey:"");
+    if (duplicate) { showToast("同一學員於此日期已有相同行程，請編輯原行程。","error"); return; }
+    const key = original===tr && examTypeKey(origKey)===rawKey ? origKey : newExamKey(rawKey);
+    if (original && (original!==tr || origKey!==key)) delete original.exams[origKey];
     tr.exams = tr.exams || {};
     tr.exams[key] = {
       label,
@@ -25364,7 +25536,7 @@ function bindAllEvents() {
   });
   document.getElementById("btn-ee-delete").addEventListener("click", async () => {
     if (!isAdminLike()) return;
-    const traineeId = document.getElementById("ee-trainee-select").value;
+    const traineeId = document.getElementById("ee-orig-key").dataset.traineeId;
     const origKey = document.getElementById("ee-orig-key").value;
     const tr = appState.trainees.find((t) => t.id === traineeId);
     const event = tr?.exams?.[origKey];
@@ -25385,9 +25557,6 @@ function bindAllEvents() {
     document.querySelectorAll('#batch-trainees-checklist input[type="checkbox"]').forEach((c) => {
       c.checked = false;
     });
-  });
-  document.getElementById("btn-batch-status").addEventListener("click", (e) => {
-    setBatchExamStatus(e.currentTarget.getAttribute("aria-checked") !== "true");
   });
   document.getElementById("form-exam-batch").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -25415,16 +25584,16 @@ function bindAllEvents() {
       const dateVal = document.querySelector(`[data-batch-date="${itemKey}"]`)?.value;
       if (!dateVal) return;
       const label = itemKey === "custom" ? document.getElementById("batch-custom-label").value.trim() || "\u81EA\u8A02\u884C\u7A0B" : chk.dataset.batchLabel;
-      const saveKey = itemKey === "custom" ? `custom_${Date.now()}` : itemKey;
-      selectedTraineeIds.forEach((tid) => {
-        const tr = appState.trainees.find((t) => t.id === tid);
-        if (!tr) return;
-        tr.exams = tr.exams || {};
+      selectedTraineeIds.forEach(tid=>{
+        const tr=appState.trainees.find(t=>t.id===tid);
+        if (!tr || isHistoryTraineeStatus(tr.status)) return;
+        tr.exams=tr.exams||{};
+        const saveKey=matchingExamKey(tr.exams,itemKey,label,dateVal)||newExamKey(itemKey);
         tr.exams[saveKey] = {
           label,
           date: dateVal,
           note: batchNote || tr.exams[saveKey]?.note || "",
-          completed: document.getElementById("btn-batch-status").getAttribute("aria-checked") === "true"
+          completed: Boolean(tr.exams[saveKey]?.completed)
         };
         appliedCount++;
       });
@@ -25434,8 +25603,8 @@ function bindAllEvents() {
       return;
     }
     if (!await saveState()) return;
-    closeModal("modal-exam-edit");
     refreshAllViews();
+    renderExistingExamBatch(true);
     showToast(`\u5DF2\u6279\u6B21\u5957\u7528 ${appliedCount} \u7B46\u884C\u7A0B`, "success");
   });
   const scheduleMonthInput = document.getElementById("si-year-month");
@@ -25539,7 +25708,7 @@ function bindAllEvents() {
     });
   });
   document.getElementById("btn-parse-schedule").addEventListener("click", () => {
-    const ym = document.getElementById("si-year-month").value || "2026-12";
+    const ym = document.getElementById("si-year-month").value || taipeiDateISO().slice(0, 7);
     const raw = document.getElementById("si-paste-area").value;
     parsedScheduleBuffer = parseScheduleText(raw, ym);
     const box = document.getElementById("si-preview-box");
@@ -26161,6 +26330,7 @@ function bindAllEvents() {
   async function reloadAccountTable() {
     appState = await backend.readState(currentUser, defaultSettings);
     committedState = structuredClone(appState);
+        markCloudRead();
     refreshAllViews();
   }
   function openUserForm(user) {
@@ -26284,7 +26454,7 @@ function bindAllEvents() {
     document.querySelectorAll("#set-shift-hours-list [data-shift-row]").forEach((row) => {
       const code = row.querySelector("[data-shift-code]")?.value.trim().toUpperCase();
       const hours = Number(row.querySelector("[data-shift-hours]")?.value) || 0;
-      if (code) shiftHours.push({ code, position: "LC", hours });
+      if (code) shiftHours.push({ code, position: resolveShiftPosition(code, appState.settings.shiftHours || DEFAULT_SHIFT_HOURS), hours });
     });
     if (shiftHours.length) appState.settings.shiftHours = shiftHours;
     if (!await saveState()) return;
@@ -26611,6 +26781,7 @@ function bindAllEvents() {
       try {
         appState = await backend.readState(currentUser, defaultSettings);
         committedState = structuredClone(appState);
+        markCloudRead();
         refreshAllViews();
         showToast("\u8A13\u7DF4\u8CC7\u6599\u5DF2\u9084\u539F\u3002", "success");
       } catch {
@@ -26625,6 +26796,10 @@ function bindAllEvents() {
     }
   });
   function confirmDeletion(target, title, summary) {
+        if (target.type === "trainee" && traineeHasFormalRecords(appState.trainees.find(t => t.id === target.id))) {
+          showToast("已有正式輔導紀錄，不能移除名冊。請使用結訓或退訓歸檔。", "error");
+          return;
+        }
     pendingDeleteTarget = target;
     const account = target.type === "user";
     document.getElementById("dc-title").textContent = title;
@@ -26652,19 +26827,25 @@ function bindAllEvents() {
       return;
     }
     if (pendingDeleteTarget.type === "trainee") {
+        if (traineeHasFormalRecords(appState.trainees.find(t => t.id === pendingDeleteTarget.id))) {
+          showToast("已有正式輔導紀錄，不能移除名冊。請使用結訓或退訓歸檔。", "error");
+          closeModal("modal-delete-confirm");
+          return;
+        }
       appState.trainees = appState.trainees.filter((t) => t.id !== pendingDeleteTarget.id);
-      showToast("\u5DF2\u5F9E\u5B78\u54E1\u540D\u518A\u79FB\u9664\uFF08\u7CFB\u7D71\u5E33\u865F\u8207\u6B0A\u9650\u4ECD\u4FDD\u7559\uFF09", "info");
+
     } else if (pendingDeleteTarget.type === "instructor") {
       appState.instructors = appState.instructors.filter((i) => i.id !== pendingDeleteTarget.id);
       appState.trainees.forEach((tr) => {
         tr.assignments = (tr.assignments || []).filter((a) => a.instructorId !== pendingDeleteTarget.id);
       });
-      showToast("\u5DF2\u5F9E\u6559\u5B98\u540D\u518A\u79FB\u9664\uFF08\u7CFB\u7D71\u5E33\u865F\u8207\u6B0A\u9650\u4ECD\u4FDD\u7559\uFF09", "info");
+
     }
     pendingDeleteTarget = null;
     if (!await saveState()) return;
     closeModal("modal-delete-confirm");
     refreshAllViews();
+      showToast("名冊已移除。", "success");
   });
   document.addEventListener("click", async (e) => {
     const delTraineeBtn = e.target.closest("[data-delete-trainee]");
@@ -26698,7 +26879,9 @@ function bindAllEvents() {
       return;
     }
     if (e.target.closest("[data-trainee-card-status], [data-instructor-card-status]")) return;
-    const openTraineeBtn = e.target.closest("[data-open-trainee]");
+    const jump=e.target.closest("[data-jump-instructor], [data-jump-trainee]");
+  if (jump) { jumpToRosterCard(jump.hasAttribute("data-jump-instructor")?"instructor":"trainee",jump.dataset.jumpInstructor||jump.dataset.jumpTrainee); return; }
+  const openTraineeBtn = e.target.closest("[data-open-trainee]");
     if (openTraineeBtn) {
       openTraineeDetailModal(openTraineeBtn.dataset.openTrainee);
       return;
