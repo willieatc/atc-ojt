@@ -423,14 +423,13 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         <!-- 分頁 1：受訓學員名冊 -->
         <section id="tab-trainees" class="space-y-4">
           <div class="bg-[#FDFCF9] rounded-2xl border border-[#DFD9CE] overflow-hidden">
-            <div class="px-5 py-4 bg-[#F8F6F1] border-b border-[#E5E0D6] flex flex-wrap items-center justify-between gap-3">
+            <div id="trainee-roster-header" class="px-5 py-4 bg-[#F8F6F1] border-b border-[#E5E0D6] flex flex-wrap items-center justify-between gap-3 cursor-pointer">
               <div class="flex items-center gap-2.5">
                 <span class="w-1.5 h-4 rounded-full bg-[#7A5438]"></span>
-                <h2 id="ui-trainees-title" class="text-sm font-semibold text-[#2D2620]">受訓學員名冊</h2>
+                <h2 class="text-sm font-semibold text-[#2D2620]"><button type="button" id="trainee-roster-toggle" class="flex items-center gap-2 text-inherit font-inherit text-left" aria-controls="trainees-grid" aria-expanded="true"><span id="ui-trainees-title">受訓學員名冊</span><span id="trainee-roster-chevron" aria-hidden="true" class="text-[#7B7166]">▾</span></button></h2>
                 <span id="trainees-count-badge" class="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-medium bg-[#EFECE6] text-[#6B665F]">0 位</span>
               </div>
               <div class="flex items-center gap-2 flex-wrap">
-                <button type="button" id="btn-toggle-trainee-roster" class="hidden px-3 py-1.5 text-xs rounded-xl border border-[#D8D1C5] bg-white text-[#2D2620]" aria-controls="trainees-grid" aria-expanded="true">收合名冊</button>
                 <select id="filter-trainee-cohort" class="px-3 py-1.5 text-xs rounded-xl border border-[#D8D1C5] bg-white text-[#2D2620]">
                   <option value="ALL">全部期別</option>
                 </select>
@@ -444,7 +443,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
           <div id="trainee-receipt-panel" class="hidden bg-[#FDFCF9] rounded-2xl border border-[#DFD9CE] overflow-hidden">
             <div class="px-5 py-4 bg-[#F8F6F1] border-b border-[#E5E0D6] flex flex-wrap items-center justify-between gap-2">
               <div class="flex items-center gap-2.5"><span class="w-1.5 h-4 rounded-full bg-[#46664E]"></span><h2 class="text-sm font-semibold text-[#2D2620]">輔導紀錄表收回進度</h2></div>
-              <div class="flex gap-3 text-[11px] text-[#6B6156]"><span>☑ 已收回</span><span>☐ 未收回</span></div>
+              <div class="flex gap-3 text-[11px] text-[#6B6156]"><span id="trainee-receipt-readonly" class="hidden">僅供檢視</span><span>☑ 已收回</span><span>☐ 未收回</span></div>
             </div>
             <div id="trainee-receipt-list" class="overflow-x-auto" aria-label="每週輔導紀錄表收回進度"></div>
           </div>

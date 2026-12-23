@@ -768,22 +768,20 @@ const uiState = {
   return {key,type,round,checked,weeks,planned,truncated:Math.max(planned,recordWeek)>maxWeeks};
 }
 function updateTraineeRosterCollapse(){
-  const admin=isAdministrator();
-  const collapsed=admin&&Boolean(uiState.traineeRosterCollapsed);
-  const button=document.getElementById("btn-toggle-trainee-roster");
-  button.classList.toggle("hidden",!admin);
+  const collapsed=Boolean(uiState.traineeRosterCollapsed);
+  const button=document.getElementById("trainee-roster-toggle");
   button.setAttribute("aria-expanded",String(!collapsed));
-  button.textContent=collapsed?"展開名冊":"收合名冊";
+  document.getElementById("trainee-roster-chevron").textContent=collapsed?"▸":"▾";
   document.getElementById("trainees-grid").classList.toggle("hidden",collapsed);
-  // The original grid utility can otherwise compete with hidden.
   document.getElementById("trainees-grid").style.display=collapsed?"none":"";
 }
 function renderReceiptProgress(trainees){
   const panel=document.getElementById("trainee-receipt-panel");
   const list=document.getElementById("trainee-receipt-list");
-  const admin=isAdministrator();
-  panel.classList.toggle("hidden",!admin);
-  if(!admin){list.innerHTML="";return;}
+  const canEdit=Boolean(isAdminLike());
+  panel.classList.toggle("hidden",!currentUser);
+  if(!currentUser){list.innerHTML="";return;}
+  document.getElementById("trainee-receipt-readonly").classList.toggle("hidden",canEdit);
   const scroll=list.scrollLeft;
   if(!trainees.length){list.innerHTML='<p class="p-5 text-xs text-[#7B7166]">目前無符合篩選條件的學員</p>';return;}
   list.innerHTML=trainees.map(tr=>{
@@ -791,8 +789,8 @@ function renderReceiptProgress(trainees){
     const title=trainingRoundLabel(info.type,info.round);
     const cells=Array.from({length:info.weeks},(_,i)=>{
       const week=i+1,checked=info.checked.has(week);
-      return `<label class="flex flex-col items-center justify-center gap-1 rounded-lg border px-1 py-1.5 text-[11px] cursor-pointer shrink-0" style="width:47px;background:${checked?"#DCE9DF":"#FAF8F3"};border-color:${checked?"#A9C4AF":"#E5E0D6"};color:${checked?"#2E5238":"#6B6156"}">
-        <span>第${week}週</span><input type="checkbox" ${checked?"checked":""} data-receipt-trainee="${escapeHTML(tr.id)}" data-receipt-week="${week}" aria-label="${escapeHTML(tr.initials+" "+tr.name+" 第"+week+"週收回")}" style="accent-color:#46664E;width:16px;height:16px">
+      return `<label class="flex flex-col items-center justify-center gap-1 rounded-lg border px-1 py-1.5 text-[11px] ${canEdit?"cursor-pointer":"cursor-default"} shrink-0" style="width:47px;background:${checked?"#DCE9DF":"#FAF8F3"};border-color:${checked?"#A9C4AF":"#E5E0D6"};color:${checked?"#2E5238":"#6B6156"}">
+        <span>第${week}週</span><input type="checkbox" ${checked?"checked":""} ${canEdit?"":"disabled"} data-receipt-trainee="${escapeHTML(tr.id)}" data-receipt-week="${week}" aria-label="${escapeHTML(tr.initials+" "+tr.name+" 第"+week+"週收回")}" style="accent-color:#46664E;width:16px;height:16px">
       </label>`;
     }).join("");
     return `<div class="flex items-center gap-3 border-b border-[#EFECE5] py-3 px-4" style="min-width:max-content">
@@ -3147,10 +3145,14 @@ function openExamEditModal(traineeId = '', examKey = '', selectedDate = '') {
       document.getElementById('search-instructors').addEventListener('input', () => renderInstructorRoster(false));
       document.getElementById('search-instructor-history').addEventListener('input', () => renderInstructorRoster(true));
       document.getElementById('filter-trainee-cohort').addEventListener('change', renderTraineesGrid);
-    document.getElementById("btn-toggle-trainee-roster").addEventListener("click",()=>{if(!isAdministrator())return;uiState.traineeRosterCollapsed=!uiState.traineeRosterCollapsed;updateTraineeRosterCollapse();});
+    document.getElementById("trainee-roster-header").addEventListener("click",e=>{
+  if(e.target.closest("select, input, a, button:not(#trainee-roster-toggle)"))return;
+  uiState.traineeRosterCollapsed=!uiState.traineeRosterCollapsed;
+  updateTraineeRosterCollapse();
+});
     document.getElementById("trainee-receipt-list").addEventListener("change",async e=>{
   const box=e.target.closest("[data-receipt-trainee][data-receipt-week]");
-  if(!box||!isAdministrator()||saving||authenticating)return;
+  if(!box||!isAdminLike()||saving||authenticating)return;
   const trainee=appState.trainees.find(t=>t.id===box.dataset.receiptTrainee&&!isHistoryTraineeStatus(t.status)&&canViewTrainee(t));
   if(!trainee)return;
   const week=Number(box.dataset.receiptWeek),info=getTraineeReceiptProgress(trainee);
