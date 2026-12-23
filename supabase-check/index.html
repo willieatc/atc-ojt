@@ -393,11 +393,11 @@ https://github.com/nodeca/pako/blob/main/LICENSE
               </div>
               <button type="button" id="btn-open-schedule-exam"
                 class="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-[#7A5438] hover:bg-[#5E3F28] text-[#FDFCF9] text-xs font-semibold transition-colors">
-                <span>批次安排行程</span>
+                <span>安排學員行程</span>
               </button>
               <button type="button" id="btn-open-schedule-import"
                 class="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-[#46664E] hover:bg-[#38533F] text-[#FDFCF9] text-xs font-semibold transition-colors">
-                <span>讀取學員班表</span>
+                <span>新增學員班務</span>
               </button>
             </div>
           </div>
@@ -1119,14 +1119,22 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     </div>
   </div>
 
-  <!-- 彈窗 11：簡化讀取班表視窗 -->
+  <style>
+    #schedule-import-columns {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+    #schedule-manual-column {border-left:1px solid #E5E0D6;padding-left:16px}
+    @media(max-width:767px){#schedule-import-columns{grid-template-columns:minmax(0,1fr)}#schedule-manual-column{border-left:none;border-top:1px solid #E5E0D6;padding-left:0;padding-top:16px}}
+  </style>
+  <!-- 彈窗 11：讀取班表與手動新增班務 -->
   <div id="modal-schedule-import" data-dismiss-on-backdrop role="dialog" aria-modal="true" class="hidden fixed inset-0 z-50 bg-[#2C241E]/50 backdrop-blur-[2px] flex items-center justify-center p-4">
-    <div class="w-full max-w-2xl max-h-[92vh] bg-[#FDFCF9] rounded-2xl border border-[#DFD9CE] shadow-xl flex flex-col overflow-hidden">
+    <div class="w-full max-w-6xl max-h-[92vh] bg-[#FDFCF9] rounded-2xl border border-[#DFD9CE] shadow-xl flex flex-col overflow-hidden">
       <div class="px-5 py-4 bg-[#F8F6F1] border-b border-[#E5E0D6] flex items-center justify-between shrink-0">
-        <h3 class="text-sm font-semibold text-[#2D2620]">讀取每月學員班表（F12 主控台擷取）</h3>
+        <h3 class="text-sm font-semibold text-[#2D2620]">讀取學員班表／手動新增班務</h3>
         <button type="button" data-close-modal="modal-schedule-import" class="p-1.5 rounded-lg text-[#7B7166]">✕</button>
       </div>
-      <div class="flex-1 overflow-y-auto p-5 space-y-4">
+      <div class="flex-1 overflow-y-auto p-5">
+        <div id="schedule-import-columns" class="grid grid-cols-1 md:grid-cols-2 gap-5" style="align-items:start">
+        <section class="min-w-0 space-y-4" aria-label="班表擷取">
+          <h4 class="text-sm font-semibold text-[#2D2620]">班表擷取</h4>
         <p id="si-import-instructions" class="text-xs leading-relaxed text-[#5C534A]">選好目標月份，先複製擷取程式碼。到原班表頁的開發者工具（Console／主控台）執行，成功後會自動複製班表，再貼到下方。請保留欄首與空白欄位，解析預覽確認後再匯入。</p>
 
         <div class="flex flex-wrap items-start justify-between gap-2 rounded-xl border border-[#E5E0D6] bg-[#FAF8F3] p-3.5">
@@ -1162,15 +1170,85 @@ https://github.com/nodeca/pako/blob/main/LICENSE
           <div id="si-preview-summary" class="text-xs font-semibold text-[#2E5238]"></div>
           <div id="si-preview-list" class="max-h-36 overflow-y-auto text-[11px] text-[#2D2620] space-y-1"></div>
         </div>
+          <div class="flex justify-end"><button type="button" id="btn-apply-schedule" disabled class="px-4 py-1.5 rounded-xl bg-[#46664E] disabled:opacity-40 text-[#FDFCF9] text-xs font-semibold">
+          帶入期程日曆
+        </button></div>
+        </section>
+        <section class="min-w-0 space-y-3" aria-label="手動新增班務" id="schedule-manual-column">
+          <h4 class="text-sm font-semibold text-[#2D2620]">手動新增班務</h4>
+          <div class="rounded-xl border border-[#E5E0D6] bg-[#FAF8F3] p-3.5 space-y-3">
+            <div class="grid grid-cols-2 gap-2">
+              <label class="block text-xs font-medium text-[#5C534A]">開始日期<input id="sm-date-start" type="date" class="w-full px-3 py-2 text-xs rounded-lg border border-[#D8D1C5] bg-white mt-1"></label>
+              <label class="block text-xs font-medium text-[#5C534A]">結束日期（選填）<input id="sm-date-end" type="date" class="w-full px-3 py-2 text-xs rounded-lg border border-[#D8D1C5] bg-white mt-1"></label>
+            </div>
+            <p class="text-[11px] text-[#7B7166]">單日只填開始日期；填入結束日期則逐日新增（含起訖日）。</p>
+            <label class="block text-xs font-medium text-[#5C534A]">班別<select id="sm-shift" class="w-full px-3 py-2 text-xs rounded-lg border border-[#D8D1C5] bg-white mt-1"></select></label>
+            <div class="grid grid-cols-2 gap-2">
+              <label class="block text-xs font-medium text-[#5C534A]">學員<select id="sm-trainee" class="w-full px-3 py-2 text-xs rounded-lg border border-[#D8D1C5] bg-white mt-1"></select></label>
+              <label class="block text-xs font-medium text-[#5C534A]">教官（選填）<select id="sm-instructor" class="w-full px-3 py-2 text-xs rounded-lg border border-[#D8D1C5] bg-white mt-1"></select></label>
+            </div>
+            <div class="flex justify-end"><button type="button" id="btn-sm-queue" class="rounded-lg border border-[#7A5438] px-3 py-1.5 text-xs font-semibold text-[#7A5438] hover:bg-[#F5EFE6]">加入待新增清單</button></div>
+          </div>
+          <div class="rounded-xl border border-[#E5E0D6] bg-white p-3.5 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <div id="sm-summary" class="text-xs font-semibold text-[#2D2620]" aria-live="polite">待新增 0 筆</div>
+              <button type="button" id="btn-sm-clear" disabled class="text-xs text-[#7B7166] disabled:opacity-40">清空</button>
+            </div>
+            <div id="sm-list" class="max-h-36 overflow-y-auto text-xs"></div>
+          </div>
+          <div class="flex justify-end gap-2 flex-wrap"><button type="button" id="btn-open-shift-batch-delete" class="px-4 py-1.5 rounded-xl border border-[#8C372C] text-[#8C372C] hover:bg-[#FCF4F2] text-xs font-semibold">批次刪除班務</button><button type="button" id="btn-sm-save" disabled class="px-4 py-1.5 rounded-xl bg-[#46664E] disabled:opacity-40 text-[#FDFCF9] text-xs font-semibold">批次新增班務</button></div>
+        </section>
+        </div>
       </div>
       <div class="px-5 py-3.5 bg-[#F8F6F1] border-t border-[#E5E0D6] flex justify-end gap-2 shrink-0">
         <button type="button" data-close-modal="modal-schedule-import" class="px-4 py-1.5 rounded-xl border border-[#D8D1C5] bg-white text-xs text-[#5C534A]">關閉</button>
-        <button type="button" id="btn-apply-schedule" disabled class="px-4 py-1.5 rounded-xl bg-[#46664E] disabled:opacity-40 text-[#FDFCF9] text-xs font-semibold">
-          帶入期程日曆
-        </button>
+        
       </div>
     </div>
   </div>
+
+
+  <!-- 班務批次刪除及確認 -->
+  <div id="modal-shift-batch-delete" role="dialog" aria-modal="true" aria-labelledby="shift-batch-title" class="hidden fixed inset-0 z-[60] bg-[#2C241E]/50 backdrop-blur-[2px] flex items-center justify-center p-4">
+    <div class="w-full max-w-2xl max-h-[92vh] bg-[#FDFCF9] rounded-2xl border border-[#DFD9CE] shadow-xl flex flex-col overflow-hidden">
+      <div class="px-5 py-4 bg-[#F8F6F1] border-b border-[#E5E0D6] flex items-center justify-between shrink-0">
+        <h3 id="shift-batch-title" class="text-sm font-semibold text-[#2D2620]">批次刪除班務</h3>
+        <button type="button" data-close-modal="modal-shift-batch-delete" aria-label="關閉批次刪除" class="p-1.5 rounded-lg text-[#7B7166]">✕</button>
+      </div>
+      <div class="p-5 space-y-3 overflow-y-auto">
+        <div class="grid grid-cols-2 gap-2">
+          <label class="block text-xs font-medium text-[#5C534A]">月份<input id="sb-month" type="month" class="w-full px-3 py-2 text-xs rounded-lg border border-[#D8D1C5] bg-white mt-1"></label>
+          <label class="block text-xs font-medium text-[#5C534A]">學員<select id="sb-trainee" class="w-full px-3 py-2 text-xs rounded-lg border border-[#D8D1C5] bg-white mt-1"></select></label>
+        </div>
+        <div class="flex items-center justify-between gap-2">
+          <div id="sb-summary" aria-live="polite" class="text-xs font-semibold text-[#2D2620]"></div>
+          <div class="flex gap-2"><button type="button" id="sb-all" class="text-xs text-[#7A5438] hover:underline">全選</button><button type="button" id="sb-none" class="text-xs text-[#7B7166] hover:underline">取消全選</button></div>
+        </div>
+        <div id="sb-list" class="rounded-xl border border-[#E5E0D6] bg-white max-h-64 overflow-y-auto divide-y divide-[#EFECE5]"></div>
+      </div>
+      <div class="px-5 py-3.5 bg-[#F8F6F1] border-t border-[#E5E0D6] flex justify-end gap-2 shrink-0">
+        <button type="button" data-close-modal="modal-shift-batch-delete" class="px-4 py-1.5 rounded-xl border border-[#D8D1C5] bg-white text-xs text-[#5C534A]">關閉</button>
+        <button type="button" id="sb-delete" disabled class="px-4 py-1.5 rounded-xl bg-[#8C372C] hover:bg-[#6E2920] disabled:opacity-40 text-[#FDFCF9] text-xs font-semibold">刪除勾選班務</button>
+      </div>
+    </div>
+  </div>
+  <div id="modal-shift-delete-confirm" role="dialog" aria-modal="true" aria-labelledby="shift-delete-title" class="hidden fixed inset-0 z-[65] bg-[#2C241E]/50 backdrop-blur-[2px] flex items-center justify-center p-4">
+    <div class="w-full max-w-md max-h-[92vh] bg-[#FDFCF9] rounded-2xl border border-[#DFD9CE] shadow-xl flex flex-col overflow-hidden">
+      <div class="px-5 py-4 bg-[#F8F6F1] border-b border-[#E5E0D6] flex items-center justify-between">
+        <h3 id="shift-delete-title" class="text-sm font-semibold text-[#2D2620]">確認刪除班務</h3>
+        <button type="button" data-close-modal="modal-shift-delete-confirm" aria-label="取消刪除" class="p-1.5 rounded-lg text-[#7B7166]">✕</button>
+      </div>
+      <div class="p-5 space-y-3 overflow-y-auto">
+        <p id="sd-summary" class="text-xs text-[#2D2620] font-semibold"></p>
+        <div id="sd-list" class="rounded-xl border border-[#E5E0D6] bg-white max-h-48 overflow-y-auto text-xs"></div>
+      </div>
+      <div class="px-5 py-3.5 bg-[#F8F6F1] border-t border-[#E5E0D6] flex justify-end gap-2 shrink-0">
+        <button type="button" data-close-modal="modal-shift-delete-confirm" class="px-4 py-1.5 rounded-xl border border-[#D8D1C5] bg-white text-xs text-[#5C534A]">取消</button>
+        <button type="button" id="sd-confirm" class="px-4 py-1.5 rounded-xl bg-[#8C372C] hover:bg-[#6E2920] disabled:opacity-40 text-[#FDFCF9] text-xs font-semibold">確認刪除</button>
+      </div>
+    </div>
+  </div>
+
 
   <!-- 彈窗 12：行程與檢定安排／編輯彈窗 -->
   <div id="modal-exam-edit" data-dismiss-on-backdrop role="dialog" aria-modal="true" aria-labelledby="ee-title" class="hidden fixed inset-0 z-[60] bg-[#2C241E]/50 backdrop-blur-[2px] flex items-center justify-center p-4">

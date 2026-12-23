@@ -393,11 +393,11 @@ https://github.com/nodeca/pako/blob/main/LICENSE
               </div>
               <button type="button" id="btn-open-schedule-exam"
                 class="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-[#7A5438] hover:bg-[#5E3F28] text-[#FDFCF9] text-xs font-semibold transition-colors">
-                <span>批次安排行程</span>
+                <span>安排學員行程</span>
               </button>
               <button type="button" id="btn-open-schedule-import"
                 class="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-[#46664E] hover:bg-[#38533F] text-[#FDFCF9] text-xs font-semibold transition-colors">
-                <span>讀取學員班表</span>
+                <span>新增學員班務</span>
               </button>
             </div>
           </div>
@@ -1119,14 +1119,22 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     </div>
   </div>
 
-  <!-- 彈窗 11：簡化讀取班表視窗 -->
+  <style>
+    #schedule-import-columns {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+    #schedule-manual-column {border-left:1px solid #E5E0D6;padding-left:16px}
+    @media(max-width:767px){#schedule-import-columns{grid-template-columns:minmax(0,1fr)}#schedule-manual-column{border-left:none;border-top:1px solid #E5E0D6;padding-left:0;padding-top:16px}}
+  </style>
+  <!-- 彈窗 11：讀取班表與手動新增班務 -->
   <div id="modal-schedule-import" data-dismiss-on-backdrop role="dialog" aria-modal="true" class="hidden fixed inset-0 z-50 bg-[#2C241E]/50 backdrop-blur-[2px] flex items-center justify-center p-4">
-    <div class="w-full max-w-2xl max-h-[92vh] bg-[#FDFCF9] rounded-2xl border border-[#DFD9CE] shadow-xl flex flex-col overflow-hidden">
+    <div class="w-full max-w-6xl max-h-[92vh] bg-[#FDFCF9] rounded-2xl border border-[#DFD9CE] shadow-xl flex flex-col overflow-hidden">
       <div class="px-5 py-4 bg-[#F8F6F1] border-b border-[#E5E0D6] flex items-center justify-between shrink-0">
-        <h3 class="text-sm font-semibold text-[#2D2620]">讀取每月學員班表（F12 主控台擷取）</h3>
+        <h3 class="text-sm font-semibold text-[#2D2620]">讀取學員班表／手動新增班務</h3>
         <button type="button" data-close-modal="modal-schedule-import" class="p-1.5 rounded-lg text-[#7B7166]">✕</button>
       </div>
-      <div class="flex-1 overflow-y-auto p-5 space-y-4">
+      <div class="flex-1 overflow-y-auto p-5">
+        <div id="schedule-import-columns" class="grid grid-cols-1 md:grid-cols-2 gap-5" style="align-items:start">
+        <section class="min-w-0 space-y-4" aria-label="班表擷取">
+          <h4 class="text-sm font-semibold text-[#2D2620]">班表擷取</h4>
         <p id="si-import-instructions" class="text-xs leading-relaxed text-[#5C534A]">選好目標月份，先複製擷取程式碼。到原班表頁的開發者工具（Console／主控台）執行，成功後會自動複製班表，再貼到下方。請保留欄首與空白欄位，解析預覽確認後再匯入。</p>
 
         <div class="flex flex-wrap items-start justify-between gap-2 rounded-xl border border-[#E5E0D6] bg-[#FAF8F3] p-3.5">
@@ -1162,15 +1170,85 @@ https://github.com/nodeca/pako/blob/main/LICENSE
           <div id="si-preview-summary" class="text-xs font-semibold text-[#2E5238]"></div>
           <div id="si-preview-list" class="max-h-36 overflow-y-auto text-[11px] text-[#2D2620] space-y-1"></div>
         </div>
+          <div class="flex justify-end"><button type="button" id="btn-apply-schedule" disabled class="px-4 py-1.5 rounded-xl bg-[#46664E] disabled:opacity-40 text-[#FDFCF9] text-xs font-semibold">
+          帶入期程日曆
+        </button></div>
+        </section>
+        <section class="min-w-0 space-y-3" aria-label="手動新增班務" id="schedule-manual-column">
+          <h4 class="text-sm font-semibold text-[#2D2620]">手動新增班務</h4>
+          <div class="rounded-xl border border-[#E5E0D6] bg-[#FAF8F3] p-3.5 space-y-3">
+            <div class="grid grid-cols-2 gap-2">
+              <label class="block text-xs font-medium text-[#5C534A]">開始日期<input id="sm-date-start" type="date" class="w-full px-3 py-2 text-xs rounded-lg border border-[#D8D1C5] bg-white mt-1"></label>
+              <label class="block text-xs font-medium text-[#5C534A]">結束日期（選填）<input id="sm-date-end" type="date" class="w-full px-3 py-2 text-xs rounded-lg border border-[#D8D1C5] bg-white mt-1"></label>
+            </div>
+            <p class="text-[11px] text-[#7B7166]">單日只填開始日期；填入結束日期則逐日新增（含起訖日）。</p>
+            <label class="block text-xs font-medium text-[#5C534A]">班別<select id="sm-shift" class="w-full px-3 py-2 text-xs rounded-lg border border-[#D8D1C5] bg-white mt-1"></select></label>
+            <div class="grid grid-cols-2 gap-2">
+              <label class="block text-xs font-medium text-[#5C534A]">學員<select id="sm-trainee" class="w-full px-3 py-2 text-xs rounded-lg border border-[#D8D1C5] bg-white mt-1"></select></label>
+              <label class="block text-xs font-medium text-[#5C534A]">教官（選填）<select id="sm-instructor" class="w-full px-3 py-2 text-xs rounded-lg border border-[#D8D1C5] bg-white mt-1"></select></label>
+            </div>
+            <div class="flex justify-end"><button type="button" id="btn-sm-queue" class="rounded-lg border border-[#7A5438] px-3 py-1.5 text-xs font-semibold text-[#7A5438] hover:bg-[#F5EFE6]">加入待新增清單</button></div>
+          </div>
+          <div class="rounded-xl border border-[#E5E0D6] bg-white p-3.5 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <div id="sm-summary" class="text-xs font-semibold text-[#2D2620]" aria-live="polite">待新增 0 筆</div>
+              <button type="button" id="btn-sm-clear" disabled class="text-xs text-[#7B7166] disabled:opacity-40">清空</button>
+            </div>
+            <div id="sm-list" class="max-h-36 overflow-y-auto text-xs"></div>
+          </div>
+          <div class="flex justify-end gap-2 flex-wrap"><button type="button" id="btn-open-shift-batch-delete" class="px-4 py-1.5 rounded-xl border border-[#8C372C] text-[#8C372C] hover:bg-[#FCF4F2] text-xs font-semibold">批次刪除班務</button><button type="button" id="btn-sm-save" disabled class="px-4 py-1.5 rounded-xl bg-[#46664E] disabled:opacity-40 text-[#FDFCF9] text-xs font-semibold">批次新增班務</button></div>
+        </section>
+        </div>
       </div>
       <div class="px-5 py-3.5 bg-[#F8F6F1] border-t border-[#E5E0D6] flex justify-end gap-2 shrink-0">
         <button type="button" data-close-modal="modal-schedule-import" class="px-4 py-1.5 rounded-xl border border-[#D8D1C5] bg-white text-xs text-[#5C534A]">關閉</button>
-        <button type="button" id="btn-apply-schedule" disabled class="px-4 py-1.5 rounded-xl bg-[#46664E] disabled:opacity-40 text-[#FDFCF9] text-xs font-semibold">
-          帶入期程日曆
-        </button>
+        
       </div>
     </div>
   </div>
+
+
+  <!-- 班務批次刪除及確認 -->
+  <div id="modal-shift-batch-delete" role="dialog" aria-modal="true" aria-labelledby="shift-batch-title" class="hidden fixed inset-0 z-[60] bg-[#2C241E]/50 backdrop-blur-[2px] flex items-center justify-center p-4">
+    <div class="w-full max-w-2xl max-h-[92vh] bg-[#FDFCF9] rounded-2xl border border-[#DFD9CE] shadow-xl flex flex-col overflow-hidden">
+      <div class="px-5 py-4 bg-[#F8F6F1] border-b border-[#E5E0D6] flex items-center justify-between shrink-0">
+        <h3 id="shift-batch-title" class="text-sm font-semibold text-[#2D2620]">批次刪除班務</h3>
+        <button type="button" data-close-modal="modal-shift-batch-delete" aria-label="關閉批次刪除" class="p-1.5 rounded-lg text-[#7B7166]">✕</button>
+      </div>
+      <div class="p-5 space-y-3 overflow-y-auto">
+        <div class="grid grid-cols-2 gap-2">
+          <label class="block text-xs font-medium text-[#5C534A]">月份<input id="sb-month" type="month" class="w-full px-3 py-2 text-xs rounded-lg border border-[#D8D1C5] bg-white mt-1"></label>
+          <label class="block text-xs font-medium text-[#5C534A]">學員<select id="sb-trainee" class="w-full px-3 py-2 text-xs rounded-lg border border-[#D8D1C5] bg-white mt-1"></select></label>
+        </div>
+        <div class="flex items-center justify-between gap-2">
+          <div id="sb-summary" aria-live="polite" class="text-xs font-semibold text-[#2D2620]"></div>
+          <div class="flex gap-2"><button type="button" id="sb-all" class="text-xs text-[#7A5438] hover:underline">全選</button><button type="button" id="sb-none" class="text-xs text-[#7B7166] hover:underline">取消全選</button></div>
+        </div>
+        <div id="sb-list" class="rounded-xl border border-[#E5E0D6] bg-white max-h-64 overflow-y-auto divide-y divide-[#EFECE5]"></div>
+      </div>
+      <div class="px-5 py-3.5 bg-[#F8F6F1] border-t border-[#E5E0D6] flex justify-end gap-2 shrink-0">
+        <button type="button" data-close-modal="modal-shift-batch-delete" class="px-4 py-1.5 rounded-xl border border-[#D8D1C5] bg-white text-xs text-[#5C534A]">關閉</button>
+        <button type="button" id="sb-delete" disabled class="px-4 py-1.5 rounded-xl bg-[#8C372C] hover:bg-[#6E2920] disabled:opacity-40 text-[#FDFCF9] text-xs font-semibold">刪除勾選班務</button>
+      </div>
+    </div>
+  </div>
+  <div id="modal-shift-delete-confirm" role="dialog" aria-modal="true" aria-labelledby="shift-delete-title" class="hidden fixed inset-0 z-[65] bg-[#2C241E]/50 backdrop-blur-[2px] flex items-center justify-center p-4">
+    <div class="w-full max-w-md max-h-[92vh] bg-[#FDFCF9] rounded-2xl border border-[#DFD9CE] shadow-xl flex flex-col overflow-hidden">
+      <div class="px-5 py-4 bg-[#F8F6F1] border-b border-[#E5E0D6] flex items-center justify-between">
+        <h3 id="shift-delete-title" class="text-sm font-semibold text-[#2D2620]">確認刪除班務</h3>
+        <button type="button" data-close-modal="modal-shift-delete-confirm" aria-label="取消刪除" class="p-1.5 rounded-lg text-[#7B7166]">✕</button>
+      </div>
+      <div class="p-5 space-y-3 overflow-y-auto">
+        <p id="sd-summary" class="text-xs text-[#2D2620] font-semibold"></p>
+        <div id="sd-list" class="rounded-xl border border-[#E5E0D6] bg-white max-h-48 overflow-y-auto text-xs"></div>
+      </div>
+      <div class="px-5 py-3.5 bg-[#F8F6F1] border-t border-[#E5E0D6] flex justify-end gap-2 shrink-0">
+        <button type="button" data-close-modal="modal-shift-delete-confirm" class="px-4 py-1.5 rounded-xl border border-[#D8D1C5] bg-white text-xs text-[#5C534A]">取消</button>
+        <button type="button" id="sd-confirm" class="px-4 py-1.5 rounded-xl bg-[#8C372C] hover:bg-[#6E2920] disabled:opacity-40 text-[#FDFCF9] text-xs font-semibold">確認刪除</button>
+      </div>
+    </div>
+  </div>
+
 
   <!-- 彈窗 12：行程與檢定安排／編輯彈窗 -->
   <div id="modal-exam-edit" data-dismiss-on-backdrop role="dialog" aria-modal="true" aria-labelledby="ee-title" class="hidden fixed inset-0 z-[60] bg-[#2C241E]/50 backdrop-blur-[2px] flex items-center justify-center p-4">
@@ -23387,7 +23465,10 @@ function calendarShiftGroup(code) {
     }).join("");
     const shiftTags = monthShifts.filter((shift) => shift.date === dateStr)
       .sort((a, b) => calendarShiftGroup(a.shiftCode) - calendarShiftGroup(b.shiftCode)).map((shift) => {
-      const label = escapeHTML(`${shift.traineeInitials}.${shift.shiftCode}-${shift.instructorInitials || "\u2014"}`);
+      const label = escapeHTML(`${shift.traineeInitials}.${shift.shiftCode}${shift.instructorInitials?.trim() ? "-"+shift.instructorInitials.trim() : ""}`);
+      if (isAdminLike()) {
+        return `<button type="button" data-cal-shift data-delete-shift-date="${escapeHTML(shift.date)}" data-delete-shift-code="${escapeHTML(shift.shiftCode)}" data-delete-shift-trainee="${escapeHTML(shift.traineeInitials)}" class="pointer-events-auto block w-full text-left truncate rounded border px-1.5 py-0.5 text-[10px] cursor-pointer hover:opacity-80" style="${calendarShiftStyle(shift.shiftCode)}" title="${label}（點擊刪除班務）" aria-label="刪除班務 ${escapeHTML(shift.date)} ${label}">${label}</button>`;
+      }
       return `<div data-cal-shift class="pointer-events-auto truncate rounded border px-1.5 py-0.5 text-[10px]" style="${calendarShiftStyle(shift.shiftCode)}" title="${label}">${label}</div>`;
     }).join("");
     const dayBoxCls = isToday ? "bg-[#FAF3E8]/70 border-[#7A5438] ring-1 ring-[#7A5438]/30" : "bg-white border-[#ECE7DD] hover:border-[#D5CCB8]";
@@ -25649,6 +25730,82 @@ function bindAllEvents() {
     });
   });
   const calGrid = document.getElementById("merged-calendar-grid");
+
+    // Use an in-app confirmation rather than browser dialogs (which embeds can suppress).
+    const shiftDeleteField=id=>document.getElementById(id);
+    let shiftBatchRows=[],pendingShiftDeletes=[];
+    function shiftDisplayLabel(entry){
+      return entry.traineeInitials+"."+entry.shiftCode+(entry.instructorInitials?.trim()?"-"+entry.instructorInitials.trim():"");
+    }
+    function sortedShiftRows(rows){
+      return [...rows].sort((a,b)=>a.date.localeCompare(b.date)||calendarShiftGroup(a.shiftCode)-calendarShiftGroup(b.shiftCode)||a.shiftCode.localeCompare(b.shiftCode,"en",{numeric:true})||a.traineeInitials.localeCompare(b.traineeInitials));
+    }
+    function renderShiftBatchSelection(){
+      const selected=shiftDeleteField("sb-list").querySelectorAll("input:checked").length;
+      shiftDeleteField("sb-summary").textContent="共 "+shiftBatchRows.length+" 筆・已勾選 "+selected+" 筆";
+      shiftDeleteField("sb-delete").disabled=!selected||saving;
+      shiftDeleteField("sb-all").disabled=!shiftBatchRows.length;
+      shiftDeleteField("sb-none").disabled=!selected;
+    }
+    function renderShiftBatchList(){
+      const month=shiftDeleteField("sb-month").value,trainee=shiftDeleteField("sb-trainee").value;
+      shiftBatchRows=sortedShiftRows((appState.scheduleEntries||[]).filter(row=>month&&row.date.startsWith(month+"-")&&(trainee==="ALL"||row.traineeInitials===trainee)));
+      shiftDeleteField("sb-list").innerHTML=shiftBatchRows.map((entry,index)=>
+        '<label class="flex items-center gap-2 px-3 py-2 text-xs cursor-pointer"><input type="checkbox" data-sb-index="'+index+'"><span class="font-mono">'+escapeHTML(entry.date)+'</span><span class="truncate rounded border px-1.5 py-0.5" style="'+calendarShiftStyle(entry.shiftCode)+'">'+escapeHTML(shiftDisplayLabel(entry))+'</span></label>'
+      ).join("")||'<p class="p-3 text-xs text-[#7B7166]">此篩選條件無已安排班務</p>';
+      renderShiftBatchSelection();
+    }
+    function openShiftDeleteConfirm(rows){
+      if(!isAdminLike()||saving||!rows.length)return;
+      pendingShiftDeletes=rows.map(row=>({...row}));
+      shiftDeleteField("sd-summary").textContent="確定刪除以下 "+rows.length+" 筆班務？";
+      shiftDeleteField("sd-list").innerHTML=sortedShiftRows(rows).map(row=>'<div class="px-3 py-2 border-b border-[#EFECE5]">'+escapeHTML(row.date)+" ・ "+escapeHTML(shiftDisplayLabel(row))+'</div>').join("");
+      shiftDeleteField("sd-confirm").disabled=false;
+      openModal("modal-shift-delete-confirm");
+    }
+    calGrid.addEventListener("click",event=>{
+      const button=event.target.closest("[data-delete-shift-date]");
+      if(!button||!isAdminLike()||saving)return;
+      const entry=(appState.scheduleEntries||[]).find(row=>row.date===button.dataset.deleteShiftDate&&row.shiftCode===button.dataset.deleteShiftCode&&row.traineeInitials===button.dataset.deleteShiftTrainee);
+      if(!entry){showToast("班務已不存在，請重新整理月曆。","error");return;}
+      openShiftDeleteConfirm([entry]);
+    });
+    shiftDeleteField("btn-open-shift-batch-delete").addEventListener("click",()=>{
+      if(!isAdminLike()||saving)return;
+      const month=shiftDeleteField("si-year-month").value||String(uiState.calendarYear)+"-"+String(uiState.calendarMonth+1).padStart(2,"0");
+      shiftDeleteField("sb-month").value=month;
+      const initials=[...new Set((appState.scheduleEntries||[]).map(row=>row.traineeInitials))].sort();
+      shiftDeleteField("sb-trainee").replaceChildren(new Option("全部學員","ALL"),...initials.map(code=>new Option(code+(appState.trainees.find(t=>t.initials===code)?.name?" "+appState.trainees.find(t=>t.initials===code).name:""),code)));
+      renderShiftBatchList();
+      openModal("modal-shift-batch-delete");
+    });
+    for(const id of ["sb-month","sb-trainee"])shiftDeleteField(id).addEventListener("change",renderShiftBatchList);
+    shiftDeleteField("sb-list").addEventListener("change",renderShiftBatchSelection);
+    for(const [id,checked] of [["sb-all",true],["sb-none",false]])shiftDeleteField(id).addEventListener("click",()=>{
+      shiftDeleteField("sb-list").querySelectorAll("input").forEach(input=>{input.checked=checked;});renderShiftBatchSelection();
+    });
+    shiftDeleteField("sb-delete").addEventListener("click",()=>{
+      const rows=[...shiftDeleteField("sb-list").querySelectorAll("input:checked")].map(input=>shiftBatchRows[Number(input.dataset.sbIndex)]).filter(Boolean);
+      openShiftDeleteConfirm(rows);
+    });
+    shiftDeleteField("sd-confirm").addEventListener("click",async()=>{
+      if(!isAdminLike()||saving||!pendingShiftDeletes.length)return;
+      const selected=new Map(pendingShiftDeletes.map(row=>[manualScheduleKey(row),row]));
+      const current=(appState.scheduleEntries||[]);
+      const matched=current.filter(row=>selected.has(manualScheduleKey(row)));
+      if(matched.length!==selected.size||matched.some(row=>(row.instructorInitials||"")!==(selected.get(manualScheduleKey(row)).instructorInitials||""))){
+        closeModal("modal-shift-delete-confirm");pendingShiftDeletes=[];renderShiftBatchList();showToast("班務資料已變更，請重新選擇。","error");return;
+      }
+      shiftDeleteField("sd-confirm").disabled=true;
+      appState.scheduleEntries=current.filter(row=>!selected.has(manualScheduleKey(row)));
+      if(!await saveState()){shiftDeleteField("sd-confirm").disabled=false;return;}
+      pendingShiftDeletes=[];
+      closeModal("modal-shift-delete-confirm");
+      refreshAllViews();
+      if(!shiftDeleteField("modal-shift-batch-delete").classList.contains("hidden"))renderShiftBatchList();
+      showToast("已刪除 "+matched.length+" 筆班務","success");
+    });
+
   const examTooltip = document.getElementById("calendar-exam-tooltip");
   calGrid.addEventListener("click", (e) => {
     const addButton = e.target.closest("[data-cal-add-exam]");
@@ -25972,6 +26129,102 @@ function bindAllEvents() {
     renderMergedCalendar();
     showToast(`\u5DF2\u6210\u529F\u5E36\u5165 ${imported} \u7B46\u73ED\u8868`, "success");
   });
+
+    // Manual shifts use the same schedule entry identity as imported shifts.
+    function manualScheduleKey(entry) {
+      return JSON.stringify([entry.date,entry.shiftCode,entry.traineeInitials]);
+    }
+    function manualScheduleDates(start,end) {
+      end=end||start;
+      if(!start||!validTrainingPeriod(start,end))return [];
+      const first=Date.parse(start),last=Date.parse(end),day=86400000;
+      if((last-first)/day>=366)return [];
+      return Array.from({length:(last-first)/day+1},(_,i)=>new Date(first+i*day).toISOString().slice(0,10));
+    }
+    let manualScheduleBuffer=[];
+    const manualField=id=>document.getElementById(id);
+    function renderManualSchedule(){
+      const count=manualScheduleBuffer.length;
+      manualField('sm-summary').textContent='待新增 '+count+' 筆';
+      manualField('btn-sm-save').disabled=!count||saving;
+      manualField('btn-sm-clear').disabled=!count||saving;
+      manualField('sm-list').innerHTML=manualScheduleBuffer.map((entry,index)=>
+        '<div class="flex items-center justify-between gap-2 py-1.5 border-b border-[#EFECE5]"><span>'+
+        escapeHTML(entry.date)+' ・ '+escapeHTML(entry.shiftCode)+' ・ '+escapeHTML(entry.traineeInitials)+' / '+escapeHTML(entry.instructorInitials||'—')+
+        '</span><button type="button" class="text-[#7B7166] px-2" data-sm-remove="'+index+'" aria-label="移除此筆班務">✕</button></div>'
+      ).join('')||'<p class="text-[#7B7166] py-2">尚無待新增班務</p>';
+    }
+    function manualSchedulePeople(){
+      return {
+        trainees:appState.trainees.filter(t=>!isHistoryTraineeStatus(t.status)).sort(compareInstructorCohorts),
+        instructors:appState.instructors.filter(i=>i.status!=='調職').sort(compareInstructorCohorts)
+      };
+    }
+    function resetManualSchedule(){
+      manualScheduleBuffer=[];
+      const today=taipeiDateISO(),month=String(uiState.calendarYear)+'-'+String(uiState.calendarMonth+1).padStart(2,'0');
+      manualField('sm-date-start').value=today.startsWith(month)?today:month+'-01';
+      manualField('sm-date-end').value='';
+      const people=manualSchedulePeople();
+      const shifts=[...getShiftHoursMap().keys()].filter(Boolean).sort((a,b)=>calendarShiftGroup(a)-calendarShiftGroup(b)||a.localeCompare(b,'en',{numeric:true}));
+      manualField('sm-shift').replaceChildren(new Option('請選擇班別',''),...shifts.map(code=>new Option(code,code)));
+      manualField('sm-trainee').replaceChildren(new Option('請選擇學員',''),...people.trainees.map(p=>new Option(p.initials+' '+p.name,p.initials)));
+      manualField('sm-instructor').replaceChildren(new Option('未指定教官',''),...people.instructors.map(p=>new Option(p.initials+' '+p.name,p.initials)));
+      renderManualSchedule();
+    }
+    manualField('btn-open-schedule-import').addEventListener('click',()=>{if(isAdminLike())resetManualSchedule();});
+    manualField('btn-sm-queue').addEventListener('click',()=>{
+      if(!isAdminLike()||saving)return;
+      const dateStart=manualField('sm-date-start').value,dateEnd=manualField('sm-date-end').value;
+      const dates=manualScheduleDates(dateStart,dateEnd);
+      const shiftCode=manualField('sm-shift').value,traineeInitials=manualField('sm-trainee').value,instructorInitials=manualField('sm-instructor').value;
+      if(!dates.length){showToast('請輸入有效日期（每次最多366天）','error');return;}
+      if(!shiftCode||!getShiftHoursMap().has(shiftCode)||!traineeInitials){showToast('請選擇班別及學員','error');return;}
+      const existing=new Set([...(appState.scheduleEntries||[]),...manualScheduleBuffer].map(manualScheduleKey));
+      let added=0;
+      for(const date of dates){
+        const entry={date,shiftCode,traineeInitials,instructorInitials};
+        const key=manualScheduleKey(entry);
+        if(existing.has(key))continue;
+        existing.add(key);manualScheduleBuffer.push(entry);added++;
+      }
+      renderManualSchedule();
+      const skipped=dates.length-added;
+      showToast('已加入 '+added+' 筆'+(skipped?'；略過重複 '+skipped+' 筆':''),added?'success':'info');
+    });
+    manualField('sm-list').addEventListener('click',event=>{
+      const button=event.target.closest('[data-sm-remove]');
+      if(!button||saving)return;
+      manualScheduleBuffer.splice(Number(button.dataset.smRemove),1);renderManualSchedule();
+    });
+    manualField('btn-sm-clear').addEventListener('click',()=>{if(!saving){manualScheduleBuffer=[];renderManualSchedule();}});
+    manualField('btn-sm-save').addEventListener('click',async()=>{
+      if(!isAdminLike()||saving||!manualScheduleBuffer.length)return;
+      const people=manualSchedulePeople(),shifts=getShiftHoursMap();
+      if(manualScheduleBuffer.some(entry=>!shifts.has(entry.shiftCode)||
+        !people.trainees.some(p=>p.initials===entry.traineeInitials)||
+        (entry.instructorInitials&&!people.instructors.some(p=>p.initials===entry.instructorInitials)))){
+        showToast('名冊或班別設定已變更，請重新選擇班務','error');return;
+      }
+      const existing=new Set((appState.scheduleEntries||[]).map(manualScheduleKey));
+      const rows=manualScheduleBuffer.filter(entry=>!existing.has(manualScheduleKey(entry)));
+      if(!rows.length){showToast('待新增班務均已存在，未修改班表','info');return;}
+      appState.scheduleEntries=[...(appState.scheduleEntries||[]),...rows];
+      manualField('btn-sm-save').disabled=true;
+      const ok=await saveState();
+      if(!ok){renderManualSchedule();return;}
+      const first=rows.map(row=>row.date).sort()[0];
+      const [year,month]=first.split('-').map(Number);
+      uiState.calendarYear=year;uiState.calendarMonth=month-1;
+      uiState.calendarTraineeFilter='ALL';uiState.showShiftLayer=true;
+      manualField('chk-cal-show-shifts').checked=true;
+      uiState.calendarCollapsed=false;
+      manualScheduleBuffer=[];
+      closeModal('modal-schedule-import');
+      refreshAllViews();updateCalendarCollapseUI();renderMergedCalendar();
+      showToast('已新增 '+rows.length+' 筆班務','success');
+    });
+
   document.getElementById("search-instructors").addEventListener("input", () => renderInstructorRoster(false));
   document.getElementById("search-instructor-history").addEventListener("input", () => renderInstructorRoster(true));
   document.getElementById("filter-trainee-cohort").addEventListener("change", renderTraineesGrid);
