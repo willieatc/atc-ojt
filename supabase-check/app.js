@@ -771,9 +771,7 @@ const uiState = {
     recordsByWeek.get(week).push(record);
     if(Object.values(record.ratings||{}).some(r=>["C","D"].includes(r?.grade)))alertWeeks.add(week);
   }
-  const start=Date.parse((trainee.trainingStart||"")+"T00:00:00Z");
-  const end=Date.parse((trainee.trainingEnd||"")+"T00:00:00Z");
-  const planned=Number.isFinite(start)&&Number.isFinite(end)&&end>=start?Math.ceil(((end-start)/86400000+1)/7):0;
+  const planned=calendarTrainingWeek(trainee.trainingStart,trainee.trainingEnd,trainee.trainingEnd)??0;
   const weeks=Math.min(maxWeeks,Math.max(1,planned,recordWeek,...checked));
   return {key,type,round,checked,weeks,planned,recordsByWeek,alertWeeks,truncated:Math.max(planned,recordWeek)>maxWeeks};
 }
@@ -1870,11 +1868,18 @@ function openCounselingViewModal(traineeId, recordId, fromReceipt = false) {
       syncCounselingAssignmentWeek();
     }
 
-    function trainingWeekFromPeriod(trainee,type,round,dateStart){
+    // A training week begins on Monday and ends on Sunday. The partial first
+// and last weeks count, including when the period starts or ends on Sunday.
+function calendarTrainingWeek(start,end,date){
+  if(!start||!end||!validTrainingPeriod(start,end)||!date||!validTrainingPeriod(date,date)||date<start||date>end)return null;
+  const first=new Date(start);
+  const mondayOffset=(first.getUTCDay()+6)%7;
+  const elapsedDays=(Date.parse(date)-first.getTime())/86400000;
+  return Math.floor((elapsedDays+mondayOffset)/7)+1;
+}
+function trainingWeekFromPeriod(trainee,type,round,dateStart){
   if(!trainee||type!==traineeStatusLabel(trainee.status)||round!==trainingCycle(trainee,type).round)return null;
-  const start=trainee.trainingStart,end=trainee.trainingEnd;
-  if(!start||!end||!validTrainingPeriod(start,end)||!dateStart||!validTrainingPeriod(dateStart,dateStart)||dateStart<start||dateStart>end)return null;
-  return Math.floor((Date.parse(dateStart)-Date.parse(start))/604800000)+1;
+  return calendarTrainingWeek(trainee.trainingStart,trainee.trainingEnd,dateStart);
 }
 function syncCounselingTrainingWeek(preserveHours=false){
   const draft=counselingDraft;
