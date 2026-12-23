@@ -274,6 +274,13 @@ function renderTraineeProgress(tr) {
     <div role="progressbar" aria-label="訓練時數進度" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${Math.min(hours,total)}" aria-valuetext="${hours} / ${total} 小時（${percent}%）" class="h-2 rounded-full overflow-hidden" style="background:#E5E0D6"><div class="h-full rounded-full" style="width:${width}%;background:var(--ojt-secondary,#46664E)"></div></div>
   </div>`;
 }
+function isProgressRound(trainee,type,round){
+  if(targetTrainingHours(trainee)===null)return false;
+  const activeType=traineeStatusLabel(trainee.status);
+  if(TRAINING_TYPES.includes(activeType))return type===activeType&&round===trainingCycle(trainee,activeType).round;
+  const last=[...(trainee.counselingRecords||[])].sort(compareRecordDates)[0];
+  return Boolean(last&&trainingTypeForRecord(last)===type&&trainingRound(last.trainingRound)===round);
+}
 function renderTraineeTrainingTotals(trainee) {
       return [...TRAINING_TYPES, UNCLASSIFIED_TRAINING].flatMap(type =>
         trainingRoundsShown(trainee, type).map(round => {
@@ -281,7 +288,7 @@ function renderTraineeTrainingTotals(trainee) {
           const hours = entries.at(-1)?.hours || 0;
           return `<div data-training-total="${type}" data-training-round="${round}" class="flex flex-wrap items-baseline justify-between gap-x-2">
             <span>${trainingRoundLabel(type, round)}</span>
-            <span><strong class="font-mono text-[#2D2620]">${hours}</strong> 小時・輔導紀錄表 <strong class="font-mono text-[#2D2620]">${entries.length}</strong> 份</span>
+            <span>${isProgressRound(trainee,type,round) ? "" : `<strong class="font-mono text-[#2D2620]">${hours}</strong> 小時・`}輔導紀錄表 <strong class="font-mono text-[#2D2620]">${entries.length}</strong> 份</span>
           </div>`;
         })).join('') || '尚無輔導紀錄表';
     }
