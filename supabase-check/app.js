@@ -1870,7 +1870,30 @@ function openCounselingViewModal(traineeId, recordId, fromReceipt = false) {
       syncCounselingAssignmentWeek();
     }
 
-    function syncCounselingAssignmentWeek() {
+    function trainingWeekFromPeriod(trainee,type,round,dateStart){
+  if(!trainee||type!==traineeStatusLabel(trainee.status)||round!==trainingCycle(trainee,type).round)return null;
+  const start=trainee.trainingStart,end=trainee.trainingEnd;
+  if(!start||!end||!validTrainingPeriod(start,end)||!dateStart||!validTrainingPeriod(dateStart,dateStart)||dateStart<start||dateStart>end)return null;
+  return Math.floor((Date.parse(dateStart)-Date.parse(start))/604800000)+1;
+}
+function syncCounselingTrainingWeek(preserveHours=false){
+  const draft=counselingDraft;
+  if(!draft)return false;
+  const trainee=appState.trainees.find(t=>t.id===draft.traineeId);
+  const type=currentCounselingType(),weekField=document.getElementById("cf-week");
+  const week=trainingWeekFromPeriod(trainee,type,draft.trainingRound,document.getElementById("cf-date-start").value);
+  if(week===null||Number(weekField.value)===week)return false;
+  let weeklyHours;
+  if(preserveHours&&trainee){
+    const previous=previousTrainingHours(trainee,type,counselorWeekInputs(draft,type));
+    const hours=Number(document.getElementById("cf-hours").value);
+    if(Number.isFinite(hours))weeklyHours=Math.max(0,hours-previous);
+  }
+  weekField.value=String(week);
+  if(preserveHours)updateCounselingHoursPreview(weeklyHours);
+  return true;
+}
+function syncCounselingAssignmentWeek() {
       const start = document.getElementById('cf-date-start');
       const end = document.getElementById('cf-date-end');
       const select = document.getElementById('cf-assignment-week');
@@ -2004,6 +2027,7 @@ function openCounselingViewModal(traineeId, recordId, fromReceipt = false) {
         draft.synced = JSON.stringify(snapshotCounselingForm());
         form.inert = false;
         draftStatus(draft.revision ? '已載入雲端草稿' : '編輯內容會自動儲存為雲端草稿');
+        if (!draft.revision && syncCounselingTrainingWeek(true)) scheduleCounselingDraft();
       } catch (error) {
         if (counselingDraft === draft) draftStatus(error.message || '無法讀取雲端草稿', true);
       }
@@ -3509,6 +3533,7 @@ document.getElementById("cv-receipt-check").addEventListener("change",async e=>{
         document.getElementById('cf-week').value = samePlacement ? original.week : nextTrainingWeek(trainee, type, draft.trainingRound, draft.recordId);
         const priorPeriod = original && trainingTotals(trainee, trainingTypeForRecord(original), trainingRound(original.trainingRound))
           .find(entry => entry.record.id === original.id)?.periodHours;
+        syncCounselingTrainingWeek();
         updateCounselingHoursPreview(priorPeriod);
       }
       document.getElementById('cf-training-type').addEventListener('change', () => updateCounselingPlacement(true));
@@ -3519,6 +3544,7 @@ document.getElementById("cv-receipt-check").addEventListener("change",async e=>{
         field.addEventListener('input', syncCounselingAssignmentWeek);
         field.addEventListener('change', () => {
           syncCounselingAssignmentWeek();
+          syncCounselingTrainingWeek();
           updateCounselingHoursPreview();
         });
       }
@@ -3528,6 +3554,7 @@ document.getElementById("cv-receipt-check").addEventListener("change",async e=>{
         document.getElementById('cf-date-start').value = start;
         document.getElementById('cf-date-end').value = end;
         syncCounselingAssignmentWeek();
+        syncCounselingTrainingWeek();
         updateCounselingHoursPreview();
       });
       document.getElementById('btn-cf-recalc-hours').addEventListener('click', () => {
