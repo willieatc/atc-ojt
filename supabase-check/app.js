@@ -352,6 +352,7 @@ const uiState = {
       calendarYear: Number(taipeiDateISO().slice(0, 4)),
       calendarMonth: Number(taipeiDateISO().slice(5, 7)) - 1,
       calendarCollapsed: false,
+  traineeRosterCollapsed: false,
       showExamLayer: true,
       showShiftLayer: true,
       calendarTraineeFilter: 'ALL',
@@ -752,7 +753,55 @@ const uiState = {
         && (!isInstructor() || canExportCounselingWord(trainee, record)));
     }
 
-    function renderTraineesGrid() {
+    function getTraineeReceiptProgress(trainee) {
+  const type=traineeStatusLabel(trainee.status);
+  const round=trainingCycle(trainee,type).round;
+  const key=JSON.stringify([type,round,trainee.trainingCycles?.roundRevision||""]);
+  const maxWeeks=520;
+  const raw=trainee.trainingCycles?.receiptWeeksByScope?.[key];
+  const checked=new Set((Array.isArray(raw)?raw:[]).filter(w=>Number.isInteger(w)&&w>=1&&w<=maxWeeks));
+  const recordWeek=trainingTotals(trainee,type,round).reduce((m,{record})=>Math.max(m,Number.isInteger(Number(record.week))?Number(record.week):0),0);
+  const start=Date.parse((trainee.trainingStart||"")+"T00:00:00Z");
+  const end=Date.parse((trainee.trainingEnd||"")+"T00:00:00Z");
+  const planned=Number.isFinite(start)&&Number.isFinite(end)&&end>=start?Math.ceil(((end-start)/86400000+1)/7):0;
+  const weeks=Math.min(maxWeeks,Math.max(1,planned,recordWeek,...checked));
+  return {key,type,round,checked,weeks,planned,truncated:Math.max(planned,recordWeek)>maxWeeks};
+}
+function updateTraineeRosterCollapse(){
+  const admin=isAdministrator();
+  const collapsed=admin&&Boolean(uiState.traineeRosterCollapsed);
+  const button=document.getElementById("btn-toggle-trainee-roster");
+  button.classList.toggle("hidden",!admin);
+  button.setAttribute("aria-expanded",String(!collapsed));
+  button.textContent=collapsed?"展開名冊":"收合名冊";
+  document.getElementById("trainees-grid").classList.toggle("hidden",collapsed);
+  // The original grid utility can otherwise compete with hidden.
+  document.getElementById("trainees-grid").style.display=collapsed?"none":"";
+}
+function renderReceiptProgress(trainees){
+  const panel=document.getElementById("trainee-receipt-panel");
+  const list=document.getElementById("trainee-receipt-list");
+  const admin=isAdministrator();
+  panel.classList.toggle("hidden",!admin);
+  if(!admin){list.innerHTML="";return;}
+  const scroll=list.scrollLeft;
+  if(!trainees.length){list.innerHTML='<p class="p-5 text-xs text-[#7B7166]">目前無符合篩選條件的學員</p>';return;}
+  list.innerHTML=trainees.map(tr=>{
+    const info=getTraineeReceiptProgress(tr);
+    const title=trainingRoundLabel(info.type,info.round);
+    const cells=Array.from({length:info.weeks},(_,i)=>{
+      const week=i+1,checked=info.checked.has(week);
+      return `<label class="flex flex-col items-center justify-center gap-1 rounded-lg border px-1 py-1.5 text-[11px] cursor-pointer shrink-0" style="width:47px;background:${checked?"#DCE9DF":"#FAF8F3"};border-color:${checked?"#A9C4AF":"#E5E0D6"};color:${checked?"#2E5238":"#6B6156"}">
+        <span>第${week}週</span><input type="checkbox" ${checked?"checked":""} data-receipt-trainee="${escapeHTML(tr.id)}" data-receipt-week="${week}" aria-label="${escapeHTML(tr.initials+" "+tr.name+" 第"+week+"週收回")}" style="accent-color:#46664E;width:16px;height:16px">
+      </label>`;
+    }).join("");
+    return `<div class="flex items-center gap-3 border-b border-[#EFECE5] py-3 px-4" style="min-width:max-content">
+      <div class="shrink-0" style="width:172px"><div class="font-semibold text-xs text-[#2D2620]">${escapeHTML(tr.initials+" "+tr.name)}</div><div class="text-[11px] text-[#7B7166]">${escapeHTML(title)}</div><div class="mt-1 text-xs font-mono text-[#46664E]">已收回 ${info.checked.size} / ${info.weeks} 週</div>${!info.planned?'<div class="text-[10px] text-[#7B7166]">未設定期程，依現有週次</div>':""}${info.truncated?'<div class="text-[10px] text-[#7B7166]">僅顯示前520週</div>':""}</div>
+      <div class="flex items-center gap-1">${cells}</div></div>`;
+  }).join("");
+  list.scrollLeft=scroll;
+}
+function renderTraineesGrid() {
       const activeTrainees = appState.trainees.filter(t => canViewTrainee(t) && !isHistoryTraineeStatus(t.status));
       const cohortSel = document.getElementById('filter-trainee-cohort');
       const prevCohort = cohortSel.value || 'ALL';
@@ -765,6 +814,8 @@ const uiState = {
       document.getElementById('count-nav-trainees').textContent = String(activeTrainees.length);
 
       const grid = document.getElementById('trainees-grid');
+    updateTraineeRosterCollapse();
+    renderReceiptProgress(filtered);
       if (!filtered.length) {
         grid.innerHTML = `<div class="col-span-full text-center py-10 text-xs text-[#7B7166]">目前無符合篩選條件的受訓學員</div>`;
         return;
@@ -3096,6 +3147,20 @@ function openExamEditModal(traineeId = '', examKey = '', selectedDate = '') {
       document.getElementById('search-instructors').addEventListener('input', () => renderInstructorRoster(false));
       document.getElementById('search-instructor-history').addEventListener('input', () => renderInstructorRoster(true));
       document.getElementById('filter-trainee-cohort').addEventListener('change', renderTraineesGrid);
+    document.getElementById("btn-toggle-trainee-roster").addEventListener("click",()=>{if(!isAdministrator())return;uiState.traineeRosterCollapsed=!uiState.traineeRosterCollapsed;updateTraineeRosterCollapse();});
+    document.getElementById("trainee-receipt-list").addEventListener("change",async e=>{
+  const box=e.target.closest("[data-receipt-trainee][data-receipt-week]");
+  if(!box||!isAdministrator()||saving||authenticating)return;
+  const trainee=appState.trainees.find(t=>t.id===box.dataset.receiptTrainee&&!isHistoryTraineeStatus(t.status)&&canViewTrainee(t));
+  if(!trainee)return;
+  const week=Number(box.dataset.receiptWeek),info=getTraineeReceiptProgress(trainee);
+  if(!Number.isInteger(week)||week<1||week>info.weeks)return;
+  if(box.checked)info.checked.add(week);else info.checked.delete(week);
+  trainee.trainingCycles={...trainee.trainingCycles,receiptWeeksByScope:{...trainee.trainingCycles?.receiptWeeksByScope,[info.key]:[...info.checked].sort((a,b)=>a-b)}};
+  const ok=await saveState();
+  renderTraineesGrid();
+  if(ok)showToast("收回進度已儲存","success");
+});
       document.getElementById('trainees-grid').addEventListener('change', async e => {
         const select = e.target.closest('[data-trainee-card-status]');
         if (!select || !isAdminLike()) return;
