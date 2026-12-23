@@ -1196,7 +1196,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
             </div>
             <div id="sm-list" class="max-h-36 overflow-y-auto text-xs"></div>
           </div>
-          <div class="flex justify-end"><button type="button" id="btn-sm-save" disabled class="px-4 py-1.5 rounded-xl bg-[#46664E] disabled:opacity-40 text-[#FDFCF9] text-xs font-semibold">批次新增班務</button></div>
+          <div class="flex justify-end gap-2 flex-wrap"><button type="button" id="btn-open-shift-batch-delete" class="px-4 py-1.5 rounded-xl border border-[#8C372C] text-[#8C372C] hover:bg-[#FCF4F2] text-xs font-semibold">批次刪除班務</button><button type="button" id="btn-sm-save" disabled class="px-4 py-1.5 rounded-xl bg-[#46664E] disabled:opacity-40 text-[#FDFCF9] text-xs font-semibold">批次新增班務</button></div>
         </section>
         </div>
       </div>
@@ -1206,6 +1206,49 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       </div>
     </div>
   </div>
+
+
+  <!-- 班務批次刪除及確認 -->
+  <div id="modal-shift-batch-delete" role="dialog" aria-modal="true" aria-labelledby="shift-batch-title" class="hidden fixed inset-0 z-[60] bg-[#2C241E]/50 backdrop-blur-[2px] flex items-center justify-center p-4">
+    <div class="w-full max-w-2xl max-h-[92vh] bg-[#FDFCF9] rounded-2xl border border-[#DFD9CE] shadow-xl flex flex-col overflow-hidden">
+      <div class="px-5 py-4 bg-[#F8F6F1] border-b border-[#E5E0D6] flex items-center justify-between shrink-0">
+        <h3 id="shift-batch-title" class="text-sm font-semibold text-[#2D2620]">批次刪除班務</h3>
+        <button type="button" data-close-modal="modal-shift-batch-delete" aria-label="關閉批次刪除" class="p-1.5 rounded-lg text-[#7B7166]">✕</button>
+      </div>
+      <div class="p-5 space-y-3 overflow-y-auto">
+        <div class="grid grid-cols-2 gap-2">
+          <label class="block text-xs font-medium text-[#5C534A]">月份<input id="sb-month" type="month" class="w-full px-3 py-2 text-xs rounded-lg border border-[#D8D1C5] bg-white mt-1"></label>
+          <label class="block text-xs font-medium text-[#5C534A]">學員<select id="sb-trainee" class="w-full px-3 py-2 text-xs rounded-lg border border-[#D8D1C5] bg-white mt-1"></select></label>
+        </div>
+        <div class="flex items-center justify-between gap-2">
+          <div id="sb-summary" aria-live="polite" class="text-xs font-semibold text-[#2D2620]"></div>
+          <div class="flex gap-2"><button type="button" id="sb-all" class="text-xs text-[#7A5438] hover:underline">全選</button><button type="button" id="sb-none" class="text-xs text-[#7B7166] hover:underline">取消全選</button></div>
+        </div>
+        <div id="sb-list" class="rounded-xl border border-[#E5E0D6] bg-white max-h-64 overflow-y-auto divide-y divide-[#EFECE5]"></div>
+      </div>
+      <div class="px-5 py-3.5 bg-[#F8F6F1] border-t border-[#E5E0D6] flex justify-end gap-2 shrink-0">
+        <button type="button" data-close-modal="modal-shift-batch-delete" class="px-4 py-1.5 rounded-xl border border-[#D8D1C5] bg-white text-xs text-[#5C534A]">關閉</button>
+        <button type="button" id="sb-delete" disabled class="px-4 py-1.5 rounded-xl bg-[#8C372C] hover:bg-[#6E2920] disabled:opacity-40 text-[#FDFCF9] text-xs font-semibold">刪除勾選班務</button>
+      </div>
+    </div>
+  </div>
+  <div id="modal-shift-delete-confirm" role="dialog" aria-modal="true" aria-labelledby="shift-delete-title" class="hidden fixed inset-0 z-[65] bg-[#2C241E]/50 backdrop-blur-[2px] flex items-center justify-center p-4">
+    <div class="w-full max-w-md max-h-[92vh] bg-[#FDFCF9] rounded-2xl border border-[#DFD9CE] shadow-xl flex flex-col overflow-hidden">
+      <div class="px-5 py-4 bg-[#F8F6F1] border-b border-[#E5E0D6] flex items-center justify-between">
+        <h3 id="shift-delete-title" class="text-sm font-semibold text-[#2D2620]">確認刪除班務</h3>
+        <button type="button" data-close-modal="modal-shift-delete-confirm" aria-label="取消刪除" class="p-1.5 rounded-lg text-[#7B7166]">✕</button>
+      </div>
+      <div class="p-5 space-y-3 overflow-y-auto">
+        <p id="sd-summary" class="text-xs text-[#2D2620] font-semibold"></p>
+        <div id="sd-list" class="rounded-xl border border-[#E5E0D6] bg-white max-h-48 overflow-y-auto text-xs"></div>
+      </div>
+      <div class="px-5 py-3.5 bg-[#F8F6F1] border-t border-[#E5E0D6] flex justify-end gap-2 shrink-0">
+        <button type="button" data-close-modal="modal-shift-delete-confirm" class="px-4 py-1.5 rounded-xl border border-[#D8D1C5] bg-white text-xs text-[#5C534A]">取消</button>
+        <button type="button" id="sd-confirm" class="px-4 py-1.5 rounded-xl bg-[#8C372C] hover:bg-[#6E2920] disabled:opacity-40 text-[#FDFCF9] text-xs font-semibold">確認刪除</button>
+      </div>
+    </div>
+  </div>
+
 
   <!-- 彈窗 12：行程與檢定安排／編輯彈窗 -->
   <div id="modal-exam-edit" data-dismiss-on-backdrop role="dialog" aria-modal="true" aria-labelledby="ee-title" class="hidden fixed inset-0 z-[60] bg-[#2C241E]/50 backdrop-blur-[2px] flex items-center justify-center p-4">

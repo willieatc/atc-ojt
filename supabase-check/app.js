@@ -2920,19 +2920,79 @@ function openExamEditModal(traineeId = '', examKey = '', selectedDate = '') {
 
       const calGrid = document.getElementById('merged-calendar-grid');
 
-    calGrid.addEventListener("click",async event=>{
+    // Use an in-app confirmation rather than browser dialogs (which embeds can suppress).
+    const shiftDeleteField=id=>document.getElementById(id);
+    let shiftBatchRows=[],pendingShiftDeletes=[];
+    function shiftDisplayLabel(entry){
+      return entry.traineeInitials+"."+entry.shiftCode+(entry.instructorInitials?.trim()?"-"+entry.instructorInitials.trim():"");
+    }
+    function sortedShiftRows(rows){
+      return [...rows].sort((a,b)=>a.date.localeCompare(b.date)||calendarShiftGroup(a.shiftCode)-calendarShiftGroup(b.shiftCode)||a.shiftCode.localeCompare(b.shiftCode,"en",{numeric:true})||a.traineeInitials.localeCompare(b.traineeInitials));
+    }
+    function renderShiftBatchSelection(){
+      const selected=shiftDeleteField("sb-list").querySelectorAll("input:checked").length;
+      shiftDeleteField("sb-summary").textContent="共 "+shiftBatchRows.length+" 筆・已勾選 "+selected+" 筆";
+      shiftDeleteField("sb-delete").disabled=!selected||saving;
+      shiftDeleteField("sb-all").disabled=!shiftBatchRows.length;
+      shiftDeleteField("sb-none").disabled=!selected;
+    }
+    function renderShiftBatchList(){
+      const month=shiftDeleteField("sb-month").value,trainee=shiftDeleteField("sb-trainee").value;
+      shiftBatchRows=sortedShiftRows((appState.scheduleEntries||[]).filter(row=>month&&row.date.startsWith(month+"-")&&(trainee==="ALL"||row.traineeInitials===trainee)));
+      shiftDeleteField("sb-list").innerHTML=shiftBatchRows.map((entry,index)=>
+        '<label class="flex items-center gap-2 px-3 py-2 text-xs cursor-pointer"><input type="checkbox" data-sb-index="'+index+'"><span class="font-mono">'+escapeHTML(entry.date)+'</span><span class="truncate rounded border px-1.5 py-0.5" style="'+calendarShiftStyle(entry.shiftCode)+'">'+escapeHTML(shiftDisplayLabel(entry))+'</span></label>'
+      ).join("")||'<p class="p-3 text-xs text-[#7B7166]">此篩選條件無已安排班務</p>';
+      renderShiftBatchSelection();
+    }
+    function openShiftDeleteConfirm(rows){
+      if(!isAdminLike()||saving||!rows.length)return;
+      pendingShiftDeletes=rows.map(row=>({...row}));
+      shiftDeleteField("sd-summary").textContent="確定刪除以下 "+rows.length+" 筆班務？";
+      shiftDeleteField("sd-list").innerHTML=sortedShiftRows(rows).map(row=>'<div class="px-3 py-2 border-b border-[#EFECE5]">'+escapeHTML(row.date)+" ・ "+escapeHTML(shiftDisplayLabel(row))+'</div>').join("");
+      shiftDeleteField("sd-confirm").disabled=false;
+      openModal("modal-shift-delete-confirm");
+    }
+    calGrid.addEventListener("click",event=>{
       const button=event.target.closest("[data-delete-shift-date]");
       if(!button||!isAdminLike()||saving)return;
-      const match=entry=>entry.date===button.dataset.deleteShiftDate&&entry.shiftCode===button.dataset.deleteShiftCode&&entry.traineeInitials===button.dataset.deleteShiftTrainee;
-      const entry=(appState.scheduleEntries||[]).find(match);
+      const entry=(appState.scheduleEntries||[]).find(row=>row.date===button.dataset.deleteShiftDate&&row.shiftCode===button.dataset.deleteShiftCode&&row.traineeInitials===button.dataset.deleteShiftTrainee);
       if(!entry){showToast("班務已不存在，請重新整理月曆。","error");return;}
-      const label=entry.traineeInitials+"."+entry.shiftCode+(entry.instructorInitials?.trim()?"-"+entry.instructorInitials.trim():"");
-      if(!window.confirm("確定刪除 "+entry.date+" 的班務："+label+"？"))return;
-      appState.scheduleEntries=appState.scheduleEntries.filter(item=>!match(item));
-      button.disabled=true;
-      if(!await saveState()){button.disabled=false;return;}
+      openShiftDeleteConfirm([entry]);
+    });
+    shiftDeleteField("btn-open-shift-batch-delete").addEventListener("click",()=>{
+      if(!isAdminLike()||saving)return;
+      const month=shiftDeleteField("si-year-month").value||String(uiState.calendarYear)+"-"+String(uiState.calendarMonth+1).padStart(2,"0");
+      shiftDeleteField("sb-month").value=month;
+      const initials=[...new Set((appState.scheduleEntries||[]).map(row=>row.traineeInitials))].sort();
+      shiftDeleteField("sb-trainee").replaceChildren(new Option("全部學員","ALL"),...initials.map(code=>new Option(code+(appState.trainees.find(t=>t.initials===code)?.name?" "+appState.trainees.find(t=>t.initials===code).name:""),code)));
+      renderShiftBatchList();
+      openModal("modal-shift-batch-delete");
+    });
+    for(const id of ["sb-month","sb-trainee"])shiftDeleteField(id).addEventListener("change",renderShiftBatchList);
+    shiftDeleteField("sb-list").addEventListener("change",renderShiftBatchSelection);
+    for(const [id,checked] of [["sb-all",true],["sb-none",false]])shiftDeleteField(id).addEventListener("click",()=>{
+      shiftDeleteField("sb-list").querySelectorAll("input").forEach(input=>{input.checked=checked;});renderShiftBatchSelection();
+    });
+    shiftDeleteField("sb-delete").addEventListener("click",()=>{
+      const rows=[...shiftDeleteField("sb-list").querySelectorAll("input:checked")].map(input=>shiftBatchRows[Number(input.dataset.sbIndex)]).filter(Boolean);
+      openShiftDeleteConfirm(rows);
+    });
+    shiftDeleteField("sd-confirm").addEventListener("click",async()=>{
+      if(!isAdminLike()||saving||!pendingShiftDeletes.length)return;
+      const selected=new Map(pendingShiftDeletes.map(row=>[manualScheduleKey(row),row]));
+      const current=(appState.scheduleEntries||[]);
+      const matched=current.filter(row=>selected.has(manualScheduleKey(row)));
+      if(matched.length!==selected.size||matched.some(row=>(row.instructorInitials||"")!==(selected.get(manualScheduleKey(row)).instructorInitials||""))){
+        closeModal("modal-shift-delete-confirm");pendingShiftDeletes=[];renderShiftBatchList();showToast("班務資料已變更，請重新選擇。","error");return;
+      }
+      shiftDeleteField("sd-confirm").disabled=true;
+      appState.scheduleEntries=current.filter(row=>!selected.has(manualScheduleKey(row)));
+      if(!await saveState()){shiftDeleteField("sd-confirm").disabled=false;return;}
+      pendingShiftDeletes=[];
+      closeModal("modal-shift-delete-confirm");
       refreshAllViews();
-      showToast("已刪除班務","success");
+      if(!shiftDeleteField("modal-shift-batch-delete").classList.contains("hidden"))renderShiftBatchList();
+      showToast("已刪除 "+matched.length+" 筆班務","success");
     });
 
       const examTooltip = document.getElementById('calendar-exam-tooltip');
