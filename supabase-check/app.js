@@ -771,9 +771,7 @@ const uiState = {
     recordsByWeek.get(week).push(record);
     if(Object.values(record.ratings||{}).some(r=>["C","D"].includes(r?.grade)))alertWeeks.add(week);
   }
-  const start=Date.parse((trainee.trainingStart||"")+"T00:00:00Z");
-  const end=Date.parse((trainee.trainingEnd||"")+"T00:00:00Z");
-  const planned=Number.isFinite(start)&&Number.isFinite(end)&&end>=start?Math.ceil(((end-start)/86400000+1)/7):0;
+  const planned=calendarTrainingWeek(trainee.trainingStart,trainee.trainingEnd,trainee.trainingEnd)??0;
   const weeks=Math.min(maxWeeks,Math.max(1,planned,recordWeek,...checked));
   return {key,type,round,checked,weeks,planned,recordsByWeek,alertWeeks,truncated:Math.max(planned,recordWeek)>maxWeeks};
 }
@@ -840,7 +838,7 @@ function prioritizeAssignedTrainees(trainees,user,instructors){
   return [...assigned,...others];
 }
 function renderTraineesGrid() {
-      const activeTrainees = appState.trainees.filter(t => canViewTrainee(t) && !isHistoryTraineeStatus(t.status));
+      const activeTrainees = appState.trainees.filter(t => canViewTrainee(t) && !isHistoryTraineeStatus(t.status)).sort(compareInstructorCohorts);
       const cohortSel = document.getElementById('filter-trainee-cohort');
       const prevCohort = cohortSel.value || 'ALL';
       const cohorts = [...new Set(activeTrainees.map(t => t.cohort).filter(Boolean))];
@@ -1870,11 +1868,18 @@ function openCounselingViewModal(traineeId, recordId, fromReceipt = false) {
       syncCounselingAssignmentWeek();
     }
 
-    function trainingWeekFromPeriod(trainee,type,round,dateStart){
+    // A training week begins on Monday and ends on Sunday. The partial first
+// and last weeks count, including when the period starts or ends on Sunday.
+function calendarTrainingWeek(start,end,date){
+  if(!start||!end||!validTrainingPeriod(start,end)||!date||!validTrainingPeriod(date,date)||date<start||date>end)return null;
+  const first=new Date(start);
+  const mondayOffset=(first.getUTCDay()+6)%7;
+  const elapsedDays=(Date.parse(date)-first.getTime())/86400000;
+  return Math.floor((elapsedDays+mondayOffset)/7)+1;
+}
+function trainingWeekFromPeriod(trainee,type,round,dateStart){
   if(!trainee||type!==traineeStatusLabel(trainee.status)||round!==trainingCycle(trainee,type).round)return null;
-  const start=trainee.trainingStart,end=trainee.trainingEnd;
-  if(!start||!end||!validTrainingPeriod(start,end)||!dateStart||!validTrainingPeriod(dateStart,dateStart)||dateStart<start||dateStart>end)return null;
-  return Math.floor((Date.parse(dateStart)-Date.parse(start))/604800000)+1;
+  return calendarTrainingWeek(trainee.trainingStart,trainee.trainingEnd,dateStart);
 }
 function syncCounselingTrainingWeek(preserveHours=false){
   const draft=counselingDraft;
@@ -2262,33 +2267,48 @@ function renderExistingExamBatch(preserveSelection=false) {
   document.querySelectorAll("#existing-exam-checklist input").forEach(c=>{c.checked=selected.has(JSON.stringify([c.dataset.existingExam,c.dataset.eventKey]));});
 }
 
+let rosterJumpSequence=0;
 function jumpToRosterCard(kind,id) {
+  let tab,archived;
   if (kind==="instructor") {
     if (!canViewAllRosters()) return;
     const inst=appState.instructors.find(i=>i.id===id);
     if (!inst) return;
-    const archived=inst.status==="調職";
-    const tab=archived?"instructor-history":"instructors";
-    switchTab(tab);
-    if (!document.querySelector(`[data-open-instructor="${CSS.escape(id)}"]`)) {
-      document.getElementById(`search-${tab}`).value="";
-      renderInstructorRoster(archived);
-    }
-  } else {
+    archived=inst.status==="調職";
+    tab=archived?"instructor-history":"instructors";
+  } else if(kind==="trainee") {
     const tr=appState.trainees.find(t=>t.id===id);
     if (!canViewTrainee(tr)) return;
-    const archived=isHistoryTraineeStatus(tr.status);
-    switchTab(archived?"history":"trainees");
-    if (!archived && !document.querySelector(`[data-open-trainee="${CSS.escape(id)}"]`)) {
+    archived=isHistoryTraineeStatus(tr.status);
+    tab=archived?"history":"trainees";
+  } else return;
+  switchTab(tab);
+  if(uiState.activeTab!==tab)return;
+  const grid=document.getElementById(tab+"-grid");
+  const selector=`[data-open-${kind}="${CSS.escape(id)}"]`;
+  if(!grid)return;
+  if(kind==="trainee"&&!archived){
+    uiState.traineeRosterCollapsed=false;
+    updateTraineeRosterCollapse();
+    if(!grid.querySelector(selector)){
       document.getElementById("filter-trainee-cohort").value="ALL";
       renderTraineesGrid();
     }
+  }else if(kind==="instructor"&&!grid.querySelector(selector)){
+    document.getElementById("search-"+tab).value="";
+    renderInstructorRoster(archived);
   }
-  const card=document.querySelector(`[data-open-${kind}="${CSS.escape(id)}"]`);
-  if (card) {
-    card.scrollIntoView({block:"center",behavior:"smooth"});
+  const sequence=++rosterJumpSequence;
+  requestAnimationFrame(()=>{
+    if(sequence!==rosterJumpSequence||uiState.activeTab!==tab)return;
+    const card=grid.querySelector(selector);
+    if(!card||!card.getClientRects().length)return;
     card.querySelector("h3 button")?.focus({preventScroll:true});
-  }
+    card.scrollIntoView({block:"center",inline:"nearest",behavior:"instant"});
+    if(typeof card.animate==="function"){
+      card.animate([{outline:"2px solid var(--ojt-secondary,#46664E)",outlineOffset:"3px"},{outline:"2px solid transparent",outlineOffset:"3px"}],{duration:2400,easing:"ease-out"});
+    }
+  });
 }
 function openExamEditModal(traineeId = '', examKey = '', selectedDate = '') {
       if (!isAdminLike()) return;
