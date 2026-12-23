@@ -761,12 +761,21 @@ const uiState = {
   const maxWeeks=520;
   const raw=trainee.trainingCycles?.receiptWeeksByScope?.[key];
   const checked=new Set((Array.isArray(raw)?raw:[]).filter(w=>Number.isInteger(w)&&w>=1&&w<=maxWeeks));
-  const recordWeek=trainingTotals(trainee,type,round).reduce((m,{record})=>Math.max(m,Number.isInteger(Number(record.week))?Number(record.week):0),0);
+  const recordsByWeek=new Map(),alertWeeks=new Set();
+  let recordWeek=0;
+  for(const {record} of trainingTotals(trainee,type,round)){
+    const week=Number(record.week);
+    if(!Number.isInteger(week)||week<1)continue;
+    recordWeek=Math.max(recordWeek,week);
+    if(!recordsByWeek.has(week))recordsByWeek.set(week,[]);
+    recordsByWeek.get(week).push(record);
+    if(Object.values(record.ratings||{}).some(r=>["C","D"].includes(r?.grade)))alertWeeks.add(week);
+  }
   const start=Date.parse((trainee.trainingStart||"")+"T00:00:00Z");
   const end=Date.parse((trainee.trainingEnd||"")+"T00:00:00Z");
   const planned=Number.isFinite(start)&&Number.isFinite(end)&&end>=start?Math.ceil(((end-start)/86400000+1)/7):0;
   const weeks=Math.min(maxWeeks,Math.max(1,planned,recordWeek,...checked));
-  return {key,type,round,checked,weeks,planned,truncated:Math.max(planned,recordWeek)>maxWeeks};
+  return {key,type,round,checked,weeks,planned,recordsByWeek,alertWeeks,truncated:Math.max(planned,recordWeek)>maxWeeks};
 }
 function updateTraineeRosterCollapse(){
   const collapsed=Boolean(uiState.traineeRosterCollapsed);
@@ -798,15 +807,17 @@ function renderReceiptProgress(trainees){
     const info=getTraineeReceiptProgress(tr);
     const title=trainingRoundLabel(info.type,info.round);
     const cells=Array.from({length:info.weeks},(_,i)=>{
-      const week=i+1,checked=info.checked.has(week);
-      const fill="var(--ojt-secondary,#46664E)",empty="#E5E0D6";
-      const left=checked&&info.checked.has(week-1)?fill:empty;
-      const right=checked&&info.checked.has(week+1)?fill:empty;
-      return `<label class="relative flex flex-col items-center justify-center gap-1 text-[11px] ${canEdit?"cursor-pointer":"cursor-default"} shrink-0" style="width:43px;color:${checked?fill:"#7B7166"}">
-        <span aria-hidden="true" class="absolute pointer-events-none" style="top:8px;left:${i===0?"50%":"0"};right:${i===info.weeks-1?"50%":"0"};height:6px;background:linear-gradient(to right,${left} 0 50%,${right} 50% 100%);border-radius:3px"></span>
-        <input type="checkbox" ${checked?"checked":""} ${canEdit?"":"disabled"} data-receipt-trainee="${escapeHTML(tr.id)}" data-receipt-week="${week}" aria-label="${escapeHTML(tr.initials+" "+tr.name+" 第"+week+"週收回")}" class="relative shrink-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2" style="appearance:none;-webkit-appearance:none;box-sizing:border-box;margin:0;width:22px;height:22px;border-radius:50%;border:3px solid ${checked?fill:empty};background:${checked?fill:"#FDFCF9"};outline-color:${fill};opacity:1;cursor:${canEdit?"pointer":"default"}">
+      const week=i+1,checked=info.checked.has(week),alert=info.alertWeeks.has(week);
+      const fill="var(--ojt-secondary,#46664E)",empty="#E5E0D6",red="#A04339";
+      const color=alert?red:checked?fill:empty;
+      const segment=neighbor=>checked&&info.checked.has(neighbor)?(alert||info.alertWeeks.has(neighbor)?red:fill):empty;
+      const left=segment(week-1),right=segment(week+1);
+      const description=tr.initials+" "+tr.name+" 第"+week+"週 "+(checked?"已收回":"未收回")+(alert?"，含 C／D 考評":"")+"，預覽紀錄表";
+      return `<button type="button" data-receipt-trainee="${escapeHTML(tr.id)}" data-receipt-week="${week}" aria-label="${escapeHTML(description)}" title="${escapeHTML(description)}" class="relative flex flex-col items-center justify-center gap-1 text-[11px] cursor-pointer shrink-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2" style="width:43px;color:${alert?red:checked?fill:"#7B7166"}">
+        <span aria-hidden="true" class="absolute pointer-events-none" style="top:8px;left:${i===0?"50%":"0"};right:${i===info.weeks-1?"50%":"0"};height:6px;background:linear-gradient(to right,${left} 0 50%,${right} 50% 100%)"></span>
+        <span aria-hidden="true" class="relative shrink-0" style="box-sizing:border-box;width:22px;height:22px;border-radius:50%;border:3px solid ${color};background:${checked?color:"#FDFCF9"}"></span>
         <span class="whitespace-nowrap">第${week}週</span>
-      </label>`;
+      </button>`;
     }).join("");
     return `<div class="flex items-center gap-3 border-b border-[#EFECE5] py-3 px-4" style="min-width:max-content">
       <div class="shrink-0" style="width:172px"><div class="font-semibold text-xs text-[#2D2620]">${escapeHTML(tr.initials+" "+tr.name)}</div><div class="text-[11px] text-[#7B7166]">${escapeHTML(title)}</div><div class="mt-1 text-xs font-mono text-[#46664E]">已收回 ${info.checked.size} / ${info.weeks} 週</div>${!info.planned?'<div class="text-[10px] text-[#7B7166]">未設定期程，依現有週次</div>':""}${info.truncated?'<div class="text-[10px] text-[#7B7166]">僅顯示前520週</div>':""}</div>
@@ -1514,7 +1525,38 @@ function renderTraineesGrid() {
       adminComment: 'cv-admin-comment'
     };
 
-    function openCounselingViewModal(traineeId, recordId) {
+    function openReceiptWeek(traineeId,week,recordId=""){
+  const tr=appState.trainees.find(t=>t.id===traineeId);
+  if(!canViewTrainee(tr)||isHistoryTraineeStatus(tr.status))return;
+  const info=getTraineeReceiptProgress(tr);
+  if(!Number.isInteger(week)||week<1||week>info.weeks)return;
+  const records=info.recordsByWeek.get(week)||[];
+  const rec=records.find(r=>r.id===recordId)||records[0];
+  if(rec)openCounselingViewModal(traineeId,rec.id);
+  else{
+    currentViewingRecordCtx={traineeId:"",recordId:""};
+    const exp=document.getElementById("counseling-export-options");
+    exp.open=false;exp.classList.add("hidden");
+    const editor=document.getElementById("cv-supervisor-comments");
+    editor.disabled=true;editor.classList.add("hidden");
+    document.getElementById("cv-title").textContent=tr.initials+" "+tr.name+" — 第 "+week+" 週實務訓練輔導紀錄表";
+    document.getElementById("cv-content").innerHTML='<p class="text-center text-sm text-[#7B7166]">本週尚無輔導紀錄表</p>';
+    openModal("modal-counseling-view");
+  }
+  const bar=document.getElementById("cv-receipt-tools");
+  bar.dataset.traineeId=traineeId;bar.dataset.week=String(week);bar.dataset.scope=info.key;
+  const check=document.getElementById("cv-receipt-check");
+  check.checked=info.checked.has(week);check.disabled=!isAdminLike()||saving;
+  const select=document.getElementById("cv-receipt-record");
+  select.innerHTML=records.map((r,i)=>`<option value="${escapeHTML(r.id)}">${escapeHTML(r.dateStart||r.date||"紀錄 "+(i+1))}</option>`).join("");
+  select.value=rec?.id||"";
+  select.classList.toggle("hidden",records.length<2);
+  document.getElementById("cv-receipt-alert").classList.toggle("hidden",!info.alertWeeks.has(week));
+  bar.classList.remove("hidden");
+  document.getElementById("cv-scroll-body").scrollTop=0;
+}
+function openCounselingViewModal(traineeId, recordId) {
+  document.getElementById("cv-receipt-tools").classList.add("hidden");
       const tr = appState.trainees.find(t => t.id === traineeId);
       const rec = tr?.counselingRecords?.find(r => r.id === recordId);
       if (!canViewTrainee(tr) || !rec) return;
@@ -3184,17 +3226,32 @@ function openExamEditModal(traineeId = '', examKey = '', selectedDate = '') {
   uiState.traineeReceiptCollapsed=!uiState.traineeReceiptCollapsed;
   updateTraineeReceiptCollapse();
 });
-    document.getElementById("trainee-receipt-list").addEventListener("change",async e=>{
-  const box=e.target.closest("[data-receipt-trainee][data-receipt-week]");
-  if(!box||!isAdminLike()||saving||authenticating)return;
-  const trainee=appState.trainees.find(t=>t.id===box.dataset.receiptTrainee&&!isHistoryTraineeStatus(t.status)&&canViewTrainee(t));
-  if(!trainee)return;
-  const week=Number(box.dataset.receiptWeek),info=getTraineeReceiptProgress(trainee);
-  if(!Number.isInteger(week)||week<1||week>info.weeks)return;
+    document.getElementById("trainee-receipt-list").addEventListener("click",e=>{
+  const node=e.target.closest("[data-receipt-trainee][data-receipt-week]");
+  if(node)openReceiptWeek(node.dataset.receiptTrainee,Number(node.dataset.receiptWeek));
+});
+document.getElementById("cv-receipt-record").addEventListener("change",e=>{
+  const bar=document.getElementById("cv-receipt-tools");
+  openReceiptWeek(bar.dataset.traineeId,Number(bar.dataset.week),e.target.value);
+});
+document.getElementById("cv-receipt-check").addEventListener("change",async e=>{
+  const box=e.target,bar=document.getElementById("cv-receipt-tools");
+  if(!isAdminLike()||saving||authenticating||bar.classList.contains("hidden")){box.checked=!box.checked;return;}
+  const trainee=appState.trainees.find(t=>t.id===bar.dataset.traineeId&&!isHistoryTraineeStatus(t.status)&&canViewTrainee(t));
+  if(!trainee){box.checked=!box.checked;return;}
+  const week=Number(bar.dataset.week),info=getTraineeReceiptProgress(trainee);
+  if(info.key!==bar.dataset.scope||!Number.isInteger(week)||week<1||week>info.weeks){box.checked=!box.checked;return;}
   if(box.checked)info.checked.add(week);else info.checked.delete(week);
   trainee.trainingCycles={...trainee.trainingCycles,receiptWeeksByScope:{...trainee.trainingCycles?.receiptWeeksByScope,[info.key]:[...info.checked].sort((a,b)=>a-b)}};
+  box.disabled=true;
   const ok=await saveState();
   renderTraineesGrid();
+  const fresh=appState.trainees.find(t=>t.id===bar.dataset.traineeId);
+  if(fresh&&canViewTrainee(fresh)&&bar.dataset.scope===getTraineeReceiptProgress(fresh).key){
+    const displayedWeek=Number(bar.dataset.week);
+    if(Number.isInteger(displayedWeek))box.checked=getTraineeReceiptProgress(fresh).checked.has(displayedWeek);
+  }
+  box.disabled=!isAdminLike();
   if(ok)showToast("收回進度已儲存","success");
 });
       document.getElementById('trainees-grid').addEventListener('change', async e => {
