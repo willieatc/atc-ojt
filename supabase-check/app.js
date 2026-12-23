@@ -789,13 +789,18 @@ function renderReceiptProgress(trainees){
     const title=trainingRoundLabel(info.type,info.round);
     const cells=Array.from({length:info.weeks},(_,i)=>{
       const week=i+1,checked=info.checked.has(week);
-      return `<label class="flex flex-col items-center justify-center gap-1 rounded-lg border px-1 py-1.5 text-[11px] ${canEdit?"cursor-pointer":"cursor-default"} shrink-0" style="width:47px;background:${checked?"#DCE9DF":"#FAF8F3"};border-color:${checked?"#A9C4AF":"#E5E0D6"};color:${checked?"#2E5238":"#6B6156"}">
-        <span>第${week}週</span><input type="checkbox" ${checked?"checked":""} ${canEdit?"":"disabled"} data-receipt-trainee="${escapeHTML(tr.id)}" data-receipt-week="${week}" aria-label="${escapeHTML(tr.initials+" "+tr.name+" 第"+week+"週收回")}" style="accent-color:#46664E;width:16px;height:16px">
+      const fill="var(--ojt-secondary,#46664E)",empty="#E5E0D6";
+      const left=checked&&info.checked.has(week-1)?fill:empty;
+      const right=checked&&info.checked.has(week+1)?fill:empty;
+      return `<label class="relative flex flex-col items-center justify-center gap-1 text-[11px] ${canEdit?"cursor-pointer":"cursor-default"} shrink-0" style="width:43px;color:${checked?fill:"#7B7166"}">
+        <span aria-hidden="true" class="absolute pointer-events-none" style="top:8px;left:${i===0?"50%":"0"};right:${i===info.weeks-1?"50%":"0"};height:6px;background:linear-gradient(to right,${left} 0 50%,${right} 50% 100%);border-radius:3px"></span>
+        <input type="checkbox" ${checked?"checked":""} ${canEdit?"":"disabled"} data-receipt-trainee="${escapeHTML(tr.id)}" data-receipt-week="${week}" aria-label="${escapeHTML(tr.initials+" "+tr.name+" 第"+week+"週收回")}" class="relative shrink-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2" style="appearance:none;-webkit-appearance:none;box-sizing:border-box;margin:0;width:22px;height:22px;border-radius:50%;border:3px solid ${checked?fill:empty};background:${checked?fill:"#FDFCF9"};outline-color:${fill};opacity:1;cursor:${canEdit?"pointer":"default"}">
+        <span class="whitespace-nowrap">第${week}週</span>
       </label>`;
     }).join("");
     return `<div class="flex items-center gap-3 border-b border-[#EFECE5] py-3 px-4" style="min-width:max-content">
       <div class="shrink-0" style="width:172px"><div class="font-semibold text-xs text-[#2D2620]">${escapeHTML(tr.initials+" "+tr.name)}</div><div class="text-[11px] text-[#7B7166]">${escapeHTML(title)}</div><div class="mt-1 text-xs font-mono text-[#46664E]">已收回 ${info.checked.size} / ${info.weeks} 週</div>${!info.planned?'<div class="text-[10px] text-[#7B7166]">未設定期程，依現有週次</div>':""}${info.truncated?'<div class="text-[10px] text-[#7B7166]">僅顯示前520週</div>':""}</div>
-      <div class="flex items-center gap-1">${cells}</div></div>`;
+      <div class="flex items-center">${cells}</div></div>`;
   }).join("");
   list.scrollLeft=scroll;
 }
