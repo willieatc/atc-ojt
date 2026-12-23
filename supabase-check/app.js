@@ -460,7 +460,7 @@ const uiState = {
 
         const shiftTags = monthShifts.filter(shift => shift.date === dateStr)
           .sort((a, b) => calendarShiftGroup(a.shiftCode) - calendarShiftGroup(b.shiftCode)).map(shift => {
-          const label = escapeHTML(`${shift.traineeInitials}.${shift.shiftCode}-${shift.instructorInitials || '—'}`);
+          const label = escapeHTML(`${shift.traineeInitials}.${shift.shiftCode}${shift.instructorInitials?.trim() ? "-"+shift.instructorInitials.trim() : ""}`);
           return `<div data-cal-shift class="pointer-events-auto truncate rounded border px-1.5 py-0.5 text-[10px]" style="${calendarShiftStyle(shift.shiftCode)}" title="${label}">${label}</div>`;
         }).join('');
         const dayBoxCls = isToday
