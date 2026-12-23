@@ -3257,6 +3257,102 @@ function openExamEditModal(traineeId = '', examKey = '', selectedDate = '') {
       });
 
 
+
+    // Manual shifts use the same schedule entry identity as imported shifts.
+    function manualScheduleKey(entry) {
+      return JSON.stringify([entry.date,entry.shiftCode,entry.traineeInitials]);
+    }
+    function manualScheduleDates(start,end) {
+      end=end||start;
+      if(!start||!validTrainingPeriod(start,end))return [];
+      const first=Date.parse(start),last=Date.parse(end),day=86400000;
+      if((last-first)/day>=366)return [];
+      return Array.from({length:(last-first)/day+1},(_,i)=>new Date(first+i*day).toISOString().slice(0,10));
+    }
+    let manualScheduleBuffer=[];
+    const manualField=id=>document.getElementById(id);
+    function renderManualSchedule(){
+      const count=manualScheduleBuffer.length;
+      manualField('sm-summary').textContent='待新增 '+count+' 筆';
+      manualField('btn-sm-save').disabled=!count||saving;
+      manualField('btn-sm-clear').disabled=!count||saving;
+      manualField('sm-list').innerHTML=manualScheduleBuffer.map((entry,index)=>
+        '<div class="flex items-center justify-between gap-2 py-1.5 border-b border-[#EFECE5]"><span>'+
+        escapeHTML(entry.date)+' ・ '+escapeHTML(entry.shiftCode)+' ・ '+escapeHTML(entry.traineeInitials)+' / '+escapeHTML(entry.instructorInitials||'—')+
+        '</span><button type="button" class="text-[#7B7166] px-2" data-sm-remove="'+index+'" aria-label="移除此筆班務">✕</button></div>'
+      ).join('')||'<p class="text-[#7B7166] py-2">尚無待新增班務</p>';
+    }
+    function manualSchedulePeople(){
+      return {
+        trainees:appState.trainees.filter(t=>!isHistoryTraineeStatus(t.status)).sort(compareInstructorCohorts),
+        instructors:appState.instructors.filter(i=>i.status!=='調職').sort(compareInstructorCohorts)
+      };
+    }
+    function resetManualSchedule(){
+      manualScheduleBuffer=[];
+      const today=taipeiDateISO(),month=String(uiState.calendarYear)+'-'+String(uiState.calendarMonth+1).padStart(2,'0');
+      manualField('sm-date-start').value=today.startsWith(month)?today:month+'-01';
+      manualField('sm-date-end').value='';
+      const people=manualSchedulePeople();
+      const shifts=[...getShiftHoursMap().keys()].filter(Boolean).sort((a,b)=>calendarShiftGroup(a)-calendarShiftGroup(b)||a.localeCompare(b,'en',{numeric:true}));
+      manualField('sm-shift').replaceChildren(new Option('請選擇班別',''),...shifts.map(code=>new Option(code,code)));
+      manualField('sm-trainee').replaceChildren(new Option('請選擇學員',''),...people.trainees.map(p=>new Option(p.initials+' '+p.name,p.initials)));
+      manualField('sm-instructor').replaceChildren(new Option('未指定教官',''),...people.instructors.map(p=>new Option(p.initials+' '+p.name,p.initials)));
+      renderManualSchedule();
+    }
+    manualField('btn-open-schedule-import').addEventListener('click',()=>{if(isAdminLike())resetManualSchedule();});
+    manualField('btn-sm-queue').addEventListener('click',()=>{
+      if(!isAdminLike()||saving)return;
+      const dateStart=manualField('sm-date-start').value,dateEnd=manualField('sm-date-end').value;
+      const dates=manualScheduleDates(dateStart,dateEnd);
+      const shiftCode=manualField('sm-shift').value,traineeInitials=manualField('sm-trainee').value,instructorInitials=manualField('sm-instructor').value;
+      if(!dates.length){showToast('請輸入有效日期（每次最多366天）','error');return;}
+      if(!shiftCode||!getShiftHoursMap().has(shiftCode)||!traineeInitials){showToast('請選擇班別及學員','error');return;}
+      const existing=new Set([...(appState.scheduleEntries||[]),...manualScheduleBuffer].map(manualScheduleKey));
+      let added=0;
+      for(const date of dates){
+        const entry={date,shiftCode,traineeInitials,instructorInitials};
+        const key=manualScheduleKey(entry);
+        if(existing.has(key))continue;
+        existing.add(key);manualScheduleBuffer.push(entry);added++;
+      }
+      renderManualSchedule();
+      const skipped=dates.length-added;
+      showToast('已加入 '+added+' 筆'+(skipped?'；略過重複 '+skipped+' 筆':''),added?'success':'info');
+    });
+    manualField('sm-list').addEventListener('click',event=>{
+      const button=event.target.closest('[data-sm-remove]');
+      if(!button||saving)return;
+      manualScheduleBuffer.splice(Number(button.dataset.smRemove),1);renderManualSchedule();
+    });
+    manualField('btn-sm-clear').addEventListener('click',()=>{if(!saving){manualScheduleBuffer=[];renderManualSchedule();}});
+    manualField('btn-sm-save').addEventListener('click',async()=>{
+      if(!isAdminLike()||saving||!manualScheduleBuffer.length)return;
+      const people=manualSchedulePeople(),shifts=getShiftHoursMap();
+      if(manualScheduleBuffer.some(entry=>!shifts.has(entry.shiftCode)||
+        !people.trainees.some(p=>p.initials===entry.traineeInitials)||
+        (entry.instructorInitials&&!people.instructors.some(p=>p.initials===entry.instructorInitials)))){
+        showToast('名冊或班別設定已變更，請重新選擇班務','error');return;
+      }
+      const existing=new Set((appState.scheduleEntries||[]).map(manualScheduleKey));
+      const rows=manualScheduleBuffer.filter(entry=>!existing.has(manualScheduleKey(entry)));
+      if(!rows.length){showToast('待新增班務均已存在，未修改班表','info');return;}
+      appState.scheduleEntries=[...(appState.scheduleEntries||[]),...rows];
+      manualField('btn-sm-save').disabled=true;
+      const ok=await saveState();
+      if(!ok){renderManualSchedule();return;}
+      const first=rows.map(row=>row.date).sort()[0];
+      const [year,month]=first.split('-').map(Number);
+      uiState.calendarYear=year;uiState.calendarMonth=month-1;
+      uiState.calendarTraineeFilter='ALL';uiState.showShiftLayer=true;
+      manualField('chk-cal-show-shifts').checked=true;
+      uiState.calendarCollapsed=false;
+      manualScheduleBuffer=[];
+      closeModal('modal-schedule-import');
+      refreshAllViews();updateCalendarCollapseUI();renderMergedCalendar();
+      showToast('已新增 '+rows.length+' 筆班務','success');
+    });
+
       document.getElementById('search-instructors').addEventListener('input', () => renderInstructorRoster(false));
       document.getElementById('search-instructor-history').addEventListener('input', () => renderInstructorRoster(true));
       document.getElementById('filter-trainee-cohort').addEventListener('change', renderTraineesGrid);
