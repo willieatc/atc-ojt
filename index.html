@@ -724,7 +724,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         <div class="rounded-xl border border-[#E5E0D6] bg-[#FAF8F3] p-4 space-y-3">
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
             <div id="cf-exam-year-group">
-              <label for="cf-exam-year" class="block text-xs font-medium text-[#5C534A] mb-1">特考年分</label>
+              <label for="cf-exam-year" class="block text-xs font-medium text-[#5C534A] mb-1">特考年份</label>
               <input id="cf-exam-year" type="text" required class="w-full px-3 py-2 text-sm rounded-xl border border-[#D8D1C5] bg-white tabular-nums" />
             </div>
             <div>
@@ -24644,6 +24644,29 @@ function updateCounselingAssignmentWeeks() {
   select.replaceChildren(new Option(prompt, ""), ...options);
   syncCounselingAssignmentWeek();
 }
+function trainingWeekFromPeriod(trainee,type,round,dateStart){
+  if(!trainee||type!==traineeStatusLabel(trainee.status)||round!==trainingCycle(trainee,type).round)return null;
+  const start=trainee.trainingStart,end=trainee.trainingEnd;
+  if(!start||!end||!validTrainingPeriod(start,end)||!dateStart||!validTrainingPeriod(dateStart,dateStart)||dateStart<start||dateStart>end)return null;
+  return Math.floor((Date.parse(dateStart)-Date.parse(start))/604800000)+1;
+}
+function syncCounselingTrainingWeek(preserveHours=false){
+  const draft=counselingDraft;
+  if(!draft)return false;
+  const trainee=appState.trainees.find(t=>t.id===draft.traineeId);
+  const type=currentCounselingType(),weekField=document.getElementById("cf-week");
+  const week=trainingWeekFromPeriod(trainee,type,draft.trainingRound,document.getElementById("cf-date-start").value);
+  if(week===null||Number(weekField.value)===week)return false;
+  let weeklyHours;
+  if(preserveHours&&trainee){
+    const previous=previousTrainingHours(trainee,type,counselorWeekInputs(draft,type));
+    const hours=Number(document.getElementById("cf-hours").value);
+    if(Number.isFinite(hours))weeklyHours=Math.max(0,hours-previous);
+  }
+  weekField.value=String(week);
+  if(preserveHours)updateCounselingHoursPreview(weeklyHours);
+  return true;
+}
 function syncCounselingAssignmentWeek() {
   const start = document.getElementById("cf-date-start");
   const end = document.getElementById("cf-date-end");
@@ -24780,6 +24803,7 @@ async function loadCounselingDraft(draft) {
     draft.loaded = true;
     draft.synced = JSON.stringify(snapshotCounselingForm());
     form.inert = false;
+    if (!draft.revision && syncCounselingTrainingWeek(true)) scheduleCounselingDraft();
     draftStatus(draft.revision ? "\u5DF2\u8F09\u5165\u96F2\u7AEF\u8349\u7A3F" : "\u7DE8\u8F2F\u5167\u5BB9\u6703\u81EA\u52D5\u5132\u5B58\u70BA\u96F2\u7AEF\u8349\u7A3F");
   } catch (error) {
     if (counselingDraft === draft) draftStatus(error.message || "\u7121\u6CD5\u8B80\u53D6\u96F2\u7AEF\u8349\u7A3F", true);
@@ -26214,6 +26238,7 @@ document.getElementById("cv-receipt-check").addEventListener("change",async e=>{
     const samePlacement = original && trainingTypeForRecord(original) === type && trainingRound(original.trainingRound) === draft.trainingRound;
     document.getElementById("cf-week").value = samePlacement ? original.week : nextTrainingWeek(trainee, type, draft.trainingRound, draft.recordId);
     const priorPeriod = original && trainingTotals(trainee, trainingTypeForRecord(original), trainingRound(original.trainingRound)).find((entry) => entry.record.id === original.id)?.periodHours;
+    syncCounselingTrainingWeek();
     updateCounselingHoursPreview(priorPeriod);
   }
   document.getElementById("cf-training-type").addEventListener("change", () => updateCounselingPlacement(true));
@@ -26224,6 +26249,7 @@ document.getElementById("cv-receipt-check").addEventListener("change",async e=>{
     field.addEventListener("input", syncCounselingAssignmentWeek);
     field.addEventListener("change", () => {
       syncCounselingAssignmentWeek();
+      syncCounselingTrainingWeek();
       updateCounselingHoursPreview();
     });
   }
@@ -26233,6 +26259,7 @@ document.getElementById("cv-receipt-check").addEventListener("change",async e=>{
     document.getElementById("cf-date-start").value = start;
     document.getElementById("cf-date-end").value = end;
     syncCounselingAssignmentWeek();
+    syncCounselingTrainingWeek();
     updateCounselingHoursPreview();
   });
   document.getElementById("btn-cf-recalc-hours").addEventListener("click", () => {
