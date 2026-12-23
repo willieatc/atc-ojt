@@ -840,7 +840,7 @@ function prioritizeAssignedTrainees(trainees,user,instructors){
   return [...assigned,...others];
 }
 function renderTraineesGrid() {
-      const activeTrainees = appState.trainees.filter(t => canViewTrainee(t) && !isHistoryTraineeStatus(t.status));
+      const activeTrainees = appState.trainees.filter(t => canViewTrainee(t) && !isHistoryTraineeStatus(t.status)).sort(compareInstructorCohorts);
       const cohortSel = document.getElementById('filter-trainee-cohort');
       const prevCohort = cohortSel.value || 'ALL';
       const cohorts = [...new Set(activeTrainees.map(t => t.cohort).filter(Boolean))];
@@ -2262,33 +2262,48 @@ function renderExistingExamBatch(preserveSelection=false) {
   document.querySelectorAll("#existing-exam-checklist input").forEach(c=>{c.checked=selected.has(JSON.stringify([c.dataset.existingExam,c.dataset.eventKey]));});
 }
 
+let rosterJumpSequence=0;
 function jumpToRosterCard(kind,id) {
+  let tab,archived;
   if (kind==="instructor") {
     if (!canViewAllRosters()) return;
     const inst=appState.instructors.find(i=>i.id===id);
     if (!inst) return;
-    const archived=inst.status==="調職";
-    const tab=archived?"instructor-history":"instructors";
-    switchTab(tab);
-    if (!document.querySelector(`[data-open-instructor="${CSS.escape(id)}"]`)) {
-      document.getElementById(`search-${tab}`).value="";
-      renderInstructorRoster(archived);
-    }
-  } else {
+    archived=inst.status==="調職";
+    tab=archived?"instructor-history":"instructors";
+  } else if(kind==="trainee") {
     const tr=appState.trainees.find(t=>t.id===id);
     if (!canViewTrainee(tr)) return;
-    const archived=isHistoryTraineeStatus(tr.status);
-    switchTab(archived?"history":"trainees");
-    if (!archived && !document.querySelector(`[data-open-trainee="${CSS.escape(id)}"]`)) {
+    archived=isHistoryTraineeStatus(tr.status);
+    tab=archived?"history":"trainees";
+  } else return;
+  switchTab(tab);
+  if(uiState.activeTab!==tab)return;
+  const grid=document.getElementById(tab+"-grid");
+  const selector=`[data-open-${kind}="${CSS.escape(id)}"]`;
+  if(!grid)return;
+  if(kind==="trainee"&&!archived){
+    uiState.traineeRosterCollapsed=false;
+    updateTraineeRosterCollapse();
+    if(!grid.querySelector(selector)){
       document.getElementById("filter-trainee-cohort").value="ALL";
       renderTraineesGrid();
     }
+  }else if(kind==="instructor"&&!grid.querySelector(selector)){
+    document.getElementById("search-"+tab).value="";
+    renderInstructorRoster(archived);
   }
-  const card=document.querySelector(`[data-open-${kind}="${CSS.escape(id)}"]`);
-  if (card) {
-    card.scrollIntoView({block:"center",behavior:"smooth"});
+  const sequence=++rosterJumpSequence;
+  requestAnimationFrame(()=>{
+    if(sequence!==rosterJumpSequence||uiState.activeTab!==tab)return;
+    const card=grid.querySelector(selector);
+    if(!card||!card.getClientRects().length)return;
     card.querySelector("h3 button")?.focus({preventScroll:true});
-  }
+    card.scrollIntoView({block:"center",inline:"nearest",behavior:"instant"});
+    if(typeof card.animate==="function"){
+      card.animate([{outline:"2px solid var(--ojt-secondary,#46664E)",outlineOffset:"3px"},{outline:"2px solid transparent",outlineOffset:"3px"}],{duration:2400,easing:"ease-out"});
+    }
+  });
 }
 function openExamEditModal(traineeId = '', examKey = '', selectedDate = '') {
       if (!isAdminLike()) return;
