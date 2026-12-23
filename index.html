@@ -23423,6 +23423,9 @@ function calendarShiftGroup(code) {
     const shiftTags = monthShifts.filter((shift) => shift.date === dateStr)
       .sort((a, b) => calendarShiftGroup(a.shiftCode) - calendarShiftGroup(b.shiftCode)).map((shift) => {
       const label = escapeHTML(`${shift.traineeInitials}.${shift.shiftCode}${shift.instructorInitials?.trim() ? "-"+shift.instructorInitials.trim() : ""}`);
+      if (isAdminLike()) {
+        return `<button type="button" data-cal-shift data-delete-shift-date="${escapeHTML(shift.date)}" data-delete-shift-code="${escapeHTML(shift.shiftCode)}" data-delete-shift-trainee="${escapeHTML(shift.traineeInitials)}" class="pointer-events-auto block w-full text-left truncate rounded border px-1.5 py-0.5 text-[10px] cursor-pointer hover:opacity-80" style="${calendarShiftStyle(shift.shiftCode)}" title="${label}（點擊刪除班務）" aria-label="刪除班務 ${escapeHTML(shift.date)} ${label}">${label}</button>`;
+      }
       return `<div data-cal-shift class="pointer-events-auto truncate rounded border px-1.5 py-0.5 text-[10px]" style="${calendarShiftStyle(shift.shiftCode)}" title="${label}">${label}</div>`;
     }).join("");
     const dayBoxCls = isToday ? "bg-[#FAF3E8]/70 border-[#7A5438] ring-1 ring-[#7A5438]/30" : "bg-white border-[#ECE7DD] hover:border-[#D5CCB8]";
@@ -25684,6 +25687,22 @@ function bindAllEvents() {
     });
   });
   const calGrid = document.getElementById("merged-calendar-grid");
+
+    calGrid.addEventListener("click",async event=>{
+      const button=event.target.closest("[data-delete-shift-date]");
+      if(!button||!isAdminLike()||saving)return;
+      const match=entry=>entry.date===button.dataset.deleteShiftDate&&entry.shiftCode===button.dataset.deleteShiftCode&&entry.traineeInitials===button.dataset.deleteShiftTrainee;
+      const entry=(appState.scheduleEntries||[]).find(match);
+      if(!entry){showToast("班務已不存在，請重新整理月曆。","error");return;}
+      const label=entry.traineeInitials+"."+entry.shiftCode+(entry.instructorInitials?.trim()?"-"+entry.instructorInitials.trim():"");
+      if(!window.confirm("確定刪除 "+entry.date+" 的班務："+label+"？"))return;
+      appState.scheduleEntries=appState.scheduleEntries.filter(item=>!match(item));
+      button.disabled=true;
+      if(!await saveState()){button.disabled=false;return;}
+      refreshAllViews();
+      showToast("已刪除班務","success");
+    });
+
   const examTooltip = document.getElementById("calendar-exam-tooltip");
   calGrid.addEventListener("click", (e) => {
     const addButton = e.target.closest("[data-cal-add-exam]");
