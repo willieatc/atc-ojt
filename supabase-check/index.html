@@ -423,13 +423,13 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         <!-- 分頁 1：受訓學員名冊 -->
         <section id="tab-trainees" class="space-y-4">
           <div class="bg-[#FDFCF9] rounded-2xl border border-[#DFD9CE] overflow-hidden">
-            <div class="px-5 py-4 bg-[#F8F6F1] border-b border-[#E5E0D6] flex flex-wrap items-center justify-between gap-3">
+            <div id="trainee-roster-header" class="px-5 py-4 bg-[#F8F6F1] border-b border-[#E5E0D6] flex flex-wrap items-center justify-between gap-3 cursor-pointer">
               <div class="flex items-center gap-2.5">
                 <span class="w-1.5 h-4 rounded-full bg-[#7A5438]"></span>
-                <h2 id="ui-trainees-title" class="text-sm font-semibold text-[#2D2620]">受訓學員名冊</h2>
+                <h2 class="text-sm font-semibold text-[#2D2620]"><button type="button" id="trainee-roster-toggle" class="flex items-center gap-2 text-inherit font-inherit text-left" aria-controls="trainees-grid" aria-expanded="true"><span id="ui-trainees-title">受訓學員名冊</span><span id="trainee-roster-chevron" aria-hidden="true" class="text-[#7B7166]">▾</span></button></h2>
                 <span id="trainees-count-badge" class="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-medium bg-[#EFECE6] text-[#6B665F]">0 位</span>
               </div>
-              <div class="flex items-center gap-2">
+              <div class="flex items-center gap-2 flex-wrap">
                 <select id="filter-trainee-cohort" class="px-3 py-1.5 text-xs rounded-xl border border-[#D8D1C5] bg-white text-[#2D2620]">
                   <option value="ALL">全部期別</option>
                 </select>
@@ -439,6 +439,13 @@ https://github.com/nodeca/pako/blob/main/LICENSE
               </div>
             </div>
             <div id="trainees-grid" class="p-5 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4"></div>
+          </div>
+          <div id="trainee-receipt-panel" class="hidden bg-[#FDFCF9] rounded-2xl border border-[#DFD9CE] overflow-hidden">
+            <div id="trainee-receipt-header" class="px-5 py-4 bg-[#F8F6F1] border-b border-[#E5E0D6] flex flex-wrap items-center justify-between gap-2 cursor-pointer">
+              <div class="flex items-center gap-2.5"><span class="w-1.5 h-4 rounded-full bg-[#46664E]"></span><h2 class="text-sm font-semibold text-[#2D2620]"><button type="button" id="trainee-receipt-toggle" class="flex items-center gap-2 text-inherit font-inherit text-left" aria-controls="trainee-receipt-list" aria-expanded="true">輔導紀錄表收回進度<span id="trainee-receipt-chevron" aria-hidden="true" class="text-[#7B7166]">▾</span></button></h2></div>
+              <div class="flex gap-3 text-[11px] text-[#6B6156]"><span id="trainee-receipt-readonly" class="hidden">僅供檢視</span><span class="inline-flex items-center gap-1"><span aria-hidden="true" class="inline-block rounded-full" style="width:10px;height:10px;background:var(--ojt-secondary,#46664E)"></span>已收回</span><span class="inline-flex items-center gap-1"><span aria-hidden="true" class="inline-block rounded-full" style="width:10px;height:10px;background:#FDFCF9;border:2px solid #E5E0D6"></span>未收回</span><span class="inline-flex items-center gap-1"><span aria-hidden="true" class="inline-block rounded-full" style="width:10px;height:10px;background:#A04339"></span>含 C／D 考評（空心未收回）</span></div>
+            </div>
+            <div id="trainee-receipt-list" class="overflow-x-auto" aria-label="每週輔導紀錄表收回進度"></div>
           </div>
         </section>
 
@@ -662,6 +669,10 @@ https://github.com/nodeca/pako/blob/main/LICENSE
           <div><label for="tf-training-end" class="block mb-1 text-xs">結束日期</label><input id="tf-training-end" type="date" class="w-full px-3 py-2 text-xs rounded-xl border border-[#D8D1C5] bg-white" /></div>
         </fieldset>
         <div>
+          <label for="tf-target-hours" class="block text-xs font-medium text-[#5C534A] mb-1">訓練總時數（小時，選填）</label>
+          <input id="tf-target-hours" type="number" min="0.1" max="100000" step="0.1" inputmode="decimal" class="w-full px-3 py-2 text-xs rounded-xl border border-[#D8D1C5] bg-white" />
+        </div>
+        <div>
           <label for="tf-note" class="block text-xs font-medium text-[#5C534A] mb-1">訓練備註</label>
           <textarea id="tf-note" rows="2" class="w-full px-3 py-2 text-xs rounded-xl border border-[#D8D1C5] bg-white"></textarea>
         </div>
@@ -818,6 +829,11 @@ https://github.com/nodeca/pako/blob/main/LICENSE
           <button type="button" data-close-modal="modal-counseling-view" class="p-1.5 rounded-lg text-[#7B7166]">✕</button>
         </div>
       </div>
+      <div id="cv-receipt-tools" class="no-print hidden shrink-0 px-5 py-2 border-b border-[#E5E0D6] bg-[#FDFCF9] flex flex-wrap items-center gap-3 text-xs text-[#5C534A]">
+        <label class="inline-flex items-center gap-2"><input type="checkbox" id="cv-receipt-check" style="accent-color:var(--ojt-secondary,#46664E)">已收回</label>
+        <span id="cv-receipt-alert" class="hidden font-semibold text-[#A04339]">本週含 C／D 考評項目</span>
+        <select id="cv-receipt-record" aria-label="選擇本週紀錄表" class="hidden ml-auto px-2 py-1 rounded-lg border border-[#D8D1C5] bg-white"></select>
+      </div>
       <div class="counseling-scroll-layout flex min-h-0 flex-1">
       <div id="cv-scroll-body" class="min-w-0 flex-1 overflow-y-auto p-4 sm:p-6 bg-[#EAE6DF] space-y-5">
         <div id="cv-content" class="mx-auto bg-white border border-[#CFC7B8] shadow-sm p-6 sm:p-10 max-w-[210mm]"></div>
@@ -961,9 +977,11 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       <form id="form-provision-roster-account" class="space-y-2">
         <div class="flex flex-wrap items-center gap-2">
           <select id="provision-role" aria-label="名冊類型" class="rounded-lg border border-[#D8D1C5] px-2 py-2"><option>學員</option><option>指導教官</option></select>
-          <select id="provision-person" required aria-label="名冊人員" class="min-w-0 flex-1 rounded-lg border border-[#D8D1C5] px-2 py-2"></select>
-          <button type="submit" class="rounded-lg bg-[#7A5438] px-3 py-2 text-white">建立帳號</button>
+          <label class="flex items-center gap-1.5"><input id="provision-select-all" type="checkbox" class="accent-[#7A5438]">全選</label>
+          <span id="provision-count" class="text-[#7B7166]" aria-live="polite"></span>
         </div>
+        <div id="provision-person" role="group" aria-label="名冊人員" class="max-h-48 overflow-y-auto rounded-lg border border-[#D8D1C5] bg-white px-3 py-2"></div>
+        <div class="flex justify-end"><button id="provision-submit" type="submit" class="rounded-lg bg-[#7A5438] px-3 py-2 text-white disabled:opacity-50">建立帳號</button></div>
       </form>
       <textarea id="provisioned-accounts" aria-label="帳號、初始密碼及處理結果" readonly rows="5" class="hidden w-full rounded-lg border border-[#D8D1C5] px-3 py-2 font-mono"></textarea>
       <div class="flex justify-end gap-2">

@@ -257,14 +257,38 @@ const backend = createOjtBackend(createClient, projectConfig);
       return (weeks.at(-1)?.record.week || 0) + 1;
     }
 
-    function renderTraineeTrainingTotals(trainee) {
+    function targetTrainingHours(tr) {
+  const raw=tr.trainingCycles?.targetHours;
+  return typeof raw==="number"&&Number.isFinite(raw)&&raw>0?raw:null;
+}
+function renderTraineeProgress(tr) {
+  const type=traineeStatusLabel(tr.status);
+  const last=[...(tr.counselingRecords||[])].sort(compareRecordDates)[0];
+  const hours=TRAINING_TYPES.includes(type)?trainingTotals(tr,type,trainingCycle(tr,type).round).at(-1)?.hours||0:last?cumulativeForRecord(tr,last):0;
+  const total=targetTrainingHours(tr);
+  if(total===null) return '<div class="text-[#7B7166]">訓練總時數未設定</div>';
+  const percent=Math.round(hours/total*100);
+  const width=Math.max(0,Math.min(100,percent));
+  return `<div data-training-progress class="space-y-1 pt-1">
+    <div class="flex items-center justify-between gap-2"><span>訓練時數</span><span class="font-mono font-semibold text-[#2D2620]">${hours} / ${total} 小時・${percent}%</span></div>
+    <div role="progressbar" aria-label="訓練時數進度" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${Math.min(hours,total)}" aria-valuetext="${hours} / ${total} 小時（${percent}%）" class="h-2 rounded-full overflow-hidden" style="background:#E5E0D6"><div class="h-full rounded-full" style="width:${width}%;background:var(--ojt-secondary,#46664E)"></div></div>
+  </div>`;
+}
+function isProgressRound(trainee,type,round){
+  if(targetTrainingHours(trainee)===null)return false;
+  const activeType=traineeStatusLabel(trainee.status);
+  if(TRAINING_TYPES.includes(activeType))return type===activeType&&round===trainingCycle(trainee,activeType).round;
+  const last=[...(trainee.counselingRecords||[])].sort(compareRecordDates)[0];
+  return Boolean(last&&trainingTypeForRecord(last)===type&&trainingRound(last.trainingRound)===round);
+}
+function renderTraineeTrainingTotals(trainee) {
       return [...TRAINING_TYPES, UNCLASSIFIED_TRAINING].flatMap(type =>
         trainingRoundsShown(trainee, type).map(round => {
           const entries = trainingTotals(trainee, type, round);
           const hours = entries.at(-1)?.hours || 0;
           return `<div data-training-total="${type}" data-training-round="${round}" class="flex flex-wrap items-baseline justify-between gap-x-2">
             <span>${trainingRoundLabel(type, round)}</span>
-            <span><strong class="font-mono text-[#2D2620]">${hours}</strong> 小時・輔導紀錄表 <strong class="font-mono text-[#2D2620]">${entries.length}</strong> 份</span>
+            <span>${isProgressRound(trainee,type,round) ? "" : `<strong class="font-mono text-[#2D2620]">${hours}</strong> 小時・`}輔導紀錄表 <strong class="font-mono text-[#2D2620]">${entries.length}</strong> 份</span>
           </div>`;
         })).join('') || '尚無輔導紀錄表';
     }
@@ -293,6 +317,8 @@ const backend = createOjtBackend(createClient, projectConfig);
     let committedState = structuredClone(appState);
     let saving = false;
     let authenticating = false;
+let provisioningRoster = false;
+let provisionResults = [];
     let currentUser = null;
     let pendingPasswordUser = null;
     let pendingRestoreData = null;
@@ -326,6 +352,8 @@ const uiState = {
       calendarYear: Number(taipeiDateISO().slice(0, 4)),
       calendarMonth: Number(taipeiDateISO().slice(5, 7)) - 1,
       calendarCollapsed: false,
+  traineeRosterCollapsed: false,
+  traineeReceiptCollapsed: false,
       showExamLayer: true,
       showShiftLayer: true,
       calendarTraineeFilter: 'ALL',
@@ -514,6 +542,7 @@ const uiState = {
 
     function openModal(id) { document.getElementById(id)?.classList.remove('hidden'); }
     function closeModal(id) {
+  if(id==="modal-initial-passwords"&&provisioningRoster)return;
       document.getElementById(id)?.classList.add('hidden');
       if (id === 'modal-unlock-history') pendingHistoricalTraineeStatus = null;
       if (id === 'modal-delete-confirm') pendingDeleteTarget = null;
@@ -531,6 +560,7 @@ const uiState = {
         }
       }
       if (id === 'modal-initial-passwords') {
+    provisionResults = [];
         const output = document.getElementById('provisioned-accounts');
         output.value = '';
         output.classList.add('hidden');
@@ -724,7 +754,92 @@ const uiState = {
         && (!isInstructor() || canExportCounselingWord(trainee, record)));
     }
 
-    function renderTraineesGrid() {
+    function getTraineeReceiptProgress(trainee) {
+  const type=traineeStatusLabel(trainee.status);
+  const round=trainingCycle(trainee,type).round;
+  const key=JSON.stringify([type,round,trainee.trainingCycles?.roundRevision||""]);
+  const maxWeeks=520;
+  const raw=trainee.trainingCycles?.receiptWeeksByScope?.[key];
+  const checked=new Set((Array.isArray(raw)?raw:[]).filter(w=>Number.isInteger(w)&&w>=1&&w<=maxWeeks));
+  const recordsByWeek=new Map(),alertWeeks=new Set();
+  let recordWeek=0;
+  for(const {record} of trainingTotals(trainee,type,round)){
+    const week=Number(record.week);
+    if(!Number.isInteger(week)||week<1)continue;
+    recordWeek=Math.max(recordWeek,week);
+    if(!recordsByWeek.has(week))recordsByWeek.set(week,[]);
+    recordsByWeek.get(week).push(record);
+    if(Object.values(record.ratings||{}).some(r=>["C","D"].includes(r?.grade)))alertWeeks.add(week);
+  }
+  const start=Date.parse((trainee.trainingStart||"")+"T00:00:00Z");
+  const end=Date.parse((trainee.trainingEnd||"")+"T00:00:00Z");
+  const planned=Number.isFinite(start)&&Number.isFinite(end)&&end>=start?Math.ceil(((end-start)/86400000+1)/7):0;
+  const weeks=Math.min(maxWeeks,Math.max(1,planned,recordWeek,...checked));
+  return {key,type,round,checked,weeks,planned,recordsByWeek,alertWeeks,truncated:Math.max(planned,recordWeek)>maxWeeks};
+}
+function updateTraineeRosterCollapse(){
+  const collapsed=Boolean(uiState.traineeRosterCollapsed);
+  const button=document.getElementById("trainee-roster-toggle");
+  button.setAttribute("aria-expanded",String(!collapsed));
+  document.getElementById("trainee-roster-chevron").textContent=collapsed?"▸":"▾";
+  document.getElementById("trainees-grid").classList.toggle("hidden",collapsed);
+  document.getElementById("trainees-grid").style.display=collapsed?"none":"";
+}
+function updateTraineeReceiptCollapse(){
+  const collapsed=Boolean(uiState.traineeReceiptCollapsed);
+  document.getElementById("trainee-receipt-toggle").setAttribute("aria-expanded",String(!collapsed));
+  document.getElementById("trainee-receipt-chevron").textContent=collapsed?"▸":"▾";
+  const list=document.getElementById("trainee-receipt-list");
+  list.classList.toggle("hidden",collapsed);
+  list.style.display=collapsed?"none":"";
+}
+function renderReceiptProgress(trainees){
+  const panel=document.getElementById("trainee-receipt-panel");
+  const list=document.getElementById("trainee-receipt-list");
+  const canEdit=Boolean(isAdminLike());
+  panel.classList.toggle("hidden",!currentUser);
+  if(!currentUser){list.innerHTML="";return;}
+  document.getElementById("trainee-receipt-readonly").classList.toggle("hidden",canEdit);
+  updateTraineeReceiptCollapse();
+  const scroll=list.scrollLeft;
+  if(!trainees.length){list.innerHTML='<p class="p-5 text-xs text-[#7B7166]">目前無符合篩選條件的學員</p>';return;}
+  list.innerHTML=trainees.map(tr=>{
+    const info=getTraineeReceiptProgress(tr);
+    const title=trainingRoundLabel(info.type,info.round);
+    const cells=Array.from({length:info.weeks},(_,i)=>{
+      const week=i+1,checked=info.checked.has(week),alert=info.alertWeeks.has(week);
+      const fill="var(--ojt-secondary,#46664E)",empty="#E5E0D6",red="#A04339";
+      const color=alert?red:checked?fill:empty;
+      const segment=neighbor=>checked&&info.checked.has(neighbor)?(alert||info.alertWeeks.has(neighbor)?red:fill):empty;
+      const left=segment(week-1),right=segment(week+1);
+      const description=tr.initials+" "+tr.name+" 第"+week+"週 "+(checked?"已收回":"未收回")+(alert?"，含 C／D 考評":"")+"，預覽紀錄表";
+      return `<button type="button" data-receipt-trainee="${escapeHTML(tr.id)}" data-receipt-week="${week}" aria-label="${escapeHTML(description)}" title="${escapeHTML(description)}" class="relative flex flex-col items-center justify-center gap-1 text-[11px] cursor-pointer shrink-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2" style="width:43px;color:${alert?red:checked?fill:"#7B7166"}">
+        <span aria-hidden="true" class="absolute pointer-events-none" style="top:8px;left:${i===0?"50%":"0"};right:${i===info.weeks-1?"50%":"0"};height:6px;background:linear-gradient(to right,${left} 0 50%,${right} 50% 100%)"></span>
+        <span aria-hidden="true" class="relative shrink-0" style="box-sizing:border-box;width:22px;height:22px;border-radius:50%;border:3px solid ${color};background:${checked?color:"#FDFCF9"}"></span>
+        <span class="whitespace-nowrap">第${week}週</span>
+      </button>`;
+    }).join("");
+    return `<div class="flex items-center gap-3 border-b border-[#EFECE5] py-3 px-4" style="min-width:max-content">
+      <div class="shrink-0" style="width:172px"><div class="font-semibold text-xs text-[#2D2620]">${escapeHTML(tr.initials+" "+tr.name)}</div><div class="text-[11px] text-[#7B7166]">${escapeHTML(title)}</div><div class="mt-1 text-xs font-mono text-[#46664E]">已收回 ${info.checked.size} / ${info.weeks} 週</div>${!info.planned?'<div class="text-[10px] text-[#7B7166]">未設定期程，依現有週次</div>':""}${info.truncated?'<div class="text-[10px] text-[#7B7166]">僅顯示前520週</div>':""}</div>
+      <div class="flex items-center">${cells}</div></div>`;
+  }).join("");
+  list.scrollLeft=scroll;
+}
+function prioritizeAssignedTrainees(trainees,user,instructors){
+  if(user?.role!=="指導教官")return trainees;
+  let instructorId=user.instructorId;
+  if(!instructorId){
+    const matches=instructors.filter(i=>i.initials===user.initials&&i.status!=="調職");
+    if(matches.length===1)instructorId=matches[0].id;
+  }
+  if(!instructorId)return trainees;
+  const assigned=[],others=[];
+  for(const trainee of trainees){
+    ((trainee.assignments||[]).some(a=>a.instructorId===instructorId)?assigned:others).push(trainee);
+  }
+  return [...assigned,...others];
+}
+function renderTraineesGrid() {
       const activeTrainees = appState.trainees.filter(t => canViewTrainee(t) && !isHistoryTraineeStatus(t.status));
       const cohortSel = document.getElementById('filter-trainee-cohort');
       const prevCohort = cohortSel.value || 'ALL';
@@ -732,11 +847,13 @@ const uiState = {
       cohortSel.innerHTML = `<option value="ALL">全部期別</option>` + cohorts.map(c => `<option value="${escapeHTML(c)}">${escapeHTML(c)}</option>`).join('');
       cohortSel.value = cohorts.includes(prevCohort) ? prevCohort : 'ALL';
 
-      const filtered = activeTrainees.filter(t => cohortSel.value === 'ALL' || t.cohort === cohortSel.value);
+      const filtered = prioritizeAssignedTrainees(activeTrainees.filter(t => cohortSel.value === 'ALL' || t.cohort === cohortSel.value),currentUser,appState.instructors);
       document.getElementById('trainees-count-badge').textContent = `${filtered.length} 位`;
       document.getElementById('count-nav-trainees').textContent = String(activeTrainees.length);
 
       const grid = document.getElementById('trainees-grid');
+    updateTraineeRosterCollapse();
+    renderReceiptProgress(filtered);
       if (!filtered.length) {
         grid.innerHTML = `<div class="col-span-full text-center py-10 text-xs text-[#7B7166]">目前無符合篩選條件的受訓學員</div>`;
         return;
@@ -800,6 +917,7 @@ const uiState = {
 
           <div class="space-y-1 pt-3 border-t border-[#EFECE5] text-[11px] text-[#6B6156]">
             ${renderTraineeTrainingTotals(tr)}
+            ${renderTraineeProgress(tr)}
           </div>
         </div>`;
     }
@@ -1407,21 +1525,52 @@ const uiState = {
       adminComment: 'cv-admin-comment'
     };
 
-    function openCounselingViewModal(traineeId, recordId) {
+    function openReceiptWeek(traineeId,week,recordId=""){
+  const tr=appState.trainees.find(t=>t.id===traineeId);
+  if(!canViewTrainee(tr)||isHistoryTraineeStatus(tr.status))return;
+  const info=getTraineeReceiptProgress(tr);
+  if(!Number.isInteger(week)||week<1||week>info.weeks)return;
+  const records=info.recordsByWeek.get(week)||[];
+  const rec=records.find(r=>r.id===recordId)||records[0];
+  if(rec)openCounselingViewModal(traineeId,rec.id,true);
+  else{
+    currentViewingRecordCtx={traineeId:"",recordId:""};
+    const exp=document.getElementById("counseling-export-options");
+    exp.open=false;exp.classList.add("hidden");
+    const editor=document.getElementById("cv-supervisor-comments");
+    editor.disabled=true;editor.classList.add("hidden");
+    document.getElementById("cv-title").textContent=tr.initials+" "+tr.name+" — 第 "+week+" 週實務訓練輔導紀錄表";
+    document.getElementById("cv-content").innerHTML='<p class="text-center text-sm text-[#7B7166]">本週尚無輔導紀錄表</p>';
+    openModal("modal-counseling-view");
+  }
+  const bar=document.getElementById("cv-receipt-tools");
+  bar.dataset.traineeId=traineeId;bar.dataset.week=String(week);bar.dataset.scope=info.key;
+  const check=document.getElementById("cv-receipt-check");
+  check.checked=info.checked.has(week);check.disabled=!isAdminLike()||saving;
+  const select=document.getElementById("cv-receipt-record");
+  select.innerHTML=records.map((r,i)=>`<option value="${escapeHTML(r.id)}">${escapeHTML(r.dateStart||r.date||"紀錄 "+(i+1))}</option>`).join("");
+  select.value=rec?.id||"";
+  select.classList.toggle("hidden",records.length<2);
+  document.getElementById("cv-receipt-alert").classList.toggle("hidden",!info.alertWeeks.has(week));
+  bar.classList.remove("hidden");
+  document.getElementById("cv-scroll-body").scrollTop=0;
+}
+function openCounselingViewModal(traineeId, recordId, fromReceipt = false) {
+  document.getElementById("cv-receipt-tools").classList.add("hidden");
       const tr = appState.trainees.find(t => t.id === traineeId);
       const rec = tr?.counselingRecords?.find(r => r.id === recordId);
       if (!canViewTrainee(tr) || !rec) return;
 
-      currentViewingRecordCtx = { traineeId, recordId };
+      currentViewingRecordCtx = { traineeId, recordId, fromReceipt };
       const exportOptions = document.getElementById('counseling-export-options');
       exportOptions.open = false;
-      exportOptions.classList.toggle('hidden', !canExportCounselingPdf(tr, rec));
+      exportOptions.classList.toggle('hidden', fromReceipt || !canExportCounselingPdf(tr, rec));
       document.getElementById('btn-export-counseling-word').classList.toggle('hidden', !canExportCounselingWord(tr, rec));
       document.getElementById('cv-title').textContent = `${tr.initials} ${tr.name} — 第 ${rec.week} 週實務訓練輔導紀錄表`;
       document.getElementById('cv-content').innerHTML = buildCounselingWordHTML(tr, rec);
 
       const editor = document.getElementById('cv-supervisor-comments');
-      const canEdit = Boolean(isAdminLike());
+      const canEdit = fromReceipt && Boolean(isAdminLike());
       editor.disabled = !canEdit;
       editor.classList.toggle('hidden', !canEdit);
       Object.entries(SUPERVISOR_COMMENT_FIELDS).forEach(([key, id]) => {
@@ -3067,6 +3216,44 @@ function openExamEditModal(traineeId = '', examKey = '', selectedDate = '') {
       document.getElementById('search-instructors').addEventListener('input', () => renderInstructorRoster(false));
       document.getElementById('search-instructor-history').addEventListener('input', () => renderInstructorRoster(true));
       document.getElementById('filter-trainee-cohort').addEventListener('change', renderTraineesGrid);
+    document.getElementById("trainee-roster-header").addEventListener("click",e=>{
+  if(e.target.closest("select, input, a, button:not(#trainee-roster-toggle)"))return;
+  uiState.traineeRosterCollapsed=!uiState.traineeRosterCollapsed;
+  updateTraineeRosterCollapse();
+});
+    document.getElementById("trainee-receipt-header").addEventListener("click",e=>{
+  if(e.target.closest("select, input, a, button:not(#trainee-receipt-toggle)"))return;
+  uiState.traineeReceiptCollapsed=!uiState.traineeReceiptCollapsed;
+  updateTraineeReceiptCollapse();
+});
+    document.getElementById("trainee-receipt-list").addEventListener("click",e=>{
+  const node=e.target.closest("[data-receipt-trainee][data-receipt-week]");
+  if(node)openReceiptWeek(node.dataset.receiptTrainee,Number(node.dataset.receiptWeek));
+});
+document.getElementById("cv-receipt-record").addEventListener("change",e=>{
+  const bar=document.getElementById("cv-receipt-tools");
+  openReceiptWeek(bar.dataset.traineeId,Number(bar.dataset.week),e.target.value);
+});
+document.getElementById("cv-receipt-check").addEventListener("change",async e=>{
+  const box=e.target,bar=document.getElementById("cv-receipt-tools");
+  if(!isAdminLike()||saving||authenticating||bar.classList.contains("hidden")){box.checked=!box.checked;return;}
+  const trainee=appState.trainees.find(t=>t.id===bar.dataset.traineeId&&!isHistoryTraineeStatus(t.status)&&canViewTrainee(t));
+  if(!trainee){box.checked=!box.checked;return;}
+  const week=Number(bar.dataset.week),info=getTraineeReceiptProgress(trainee);
+  if(info.key!==bar.dataset.scope||!Number.isInteger(week)||week<1||week>info.weeks){box.checked=!box.checked;return;}
+  if(box.checked)info.checked.add(week);else info.checked.delete(week);
+  trainee.trainingCycles={...trainee.trainingCycles,receiptWeeksByScope:{...trainee.trainingCycles?.receiptWeeksByScope,[info.key]:[...info.checked].sort((a,b)=>a-b)}};
+  box.disabled=true;
+  const ok=await saveState();
+  renderTraineesGrid();
+  const fresh=appState.trainees.find(t=>t.id===bar.dataset.traineeId);
+  if(fresh&&canViewTrainee(fresh)&&bar.dataset.scope===getTraineeReceiptProgress(fresh).key){
+    const displayedWeek=Number(bar.dataset.week);
+    if(Number.isInteger(displayedWeek))box.checked=getTraineeReceiptProgress(fresh).checked.has(displayedWeek);
+  }
+  box.disabled=!isAdminLike();
+  if(ok)showToast("收回進度已儲存","success");
+});
       document.getElementById('trainees-grid').addEventListener('change', async e => {
         const select = e.target.closest('[data-trainee-card-status]');
         if (!select || !isAdminLike()) return;
@@ -3119,6 +3306,7 @@ function openExamEditModal(traineeId = '', examKey = '', selectedDate = '') {
         document.getElementById('tf-name').value = tr.name;
         document.getElementById('tf-training-start').value = tr.trainingStart || '';
         document.getElementById('tf-training-end').value = tr.trainingEnd || '';
+    document.getElementById("tf-target-hours").value = targetTrainingHours(tr) ?? "";
         document.getElementById('tf-exam-year').value = tr.examYear;
         document.getElementById('tf-cohort').value = tr.cohort;
         document.getElementById('tf-status').value = traineeStatusLabel(tr.status);
@@ -3139,6 +3327,9 @@ function openExamEditModal(traineeId = '', examKey = '', selectedDate = '') {
         const note = document.getElementById('tf-note').value.trim();
         const trainingStart = document.getElementById('tf-training-start').value;
         const trainingEnd = document.getElementById('tf-training-end').value;
+    const targetRaw = document.getElementById("tf-target-hours").value;
+    const targetHours = targetRaw === "" ? null : Number(targetRaw);
+    if(targetHours !== null && (!Number.isFinite(targetHours)||targetHours<0.1||targetHours>100000)){showToast("請輸入有效的訓練總時數。","error");return;}
         if (!validTrainingPeriod(trainingStart, trainingEnd)) {
           showToast('請填寫完整的訓練期程，結束日期須等於或晚於起始日期。', 'error');
           return;
@@ -3151,6 +3342,7 @@ function openExamEditModal(traineeId = '', examKey = '', selectedDate = '') {
                 !confirmStatusChange(tr.name, traineeStatusLabel(status))) return;
             if (!changeTraineeStatus(tr, status)) return;
             Object.assign(tr, { initials, name, examYear, cohort, note, trainingStart, trainingEnd });
+        if(targetHours!==null || tr.trainingCycles?.targetHours!=null) tr.trainingCycles={...tr.trainingCycles,targetHours};
           }
         } else {
           const newId = crypto.randomUUID();
@@ -3164,6 +3356,7 @@ function openExamEditModal(traineeId = '', examKey = '', selectedDate = '') {
             note,
             trainingStart,
             trainingEnd,
+        ...(targetHours===null?{}:{trainingCycles:{targetHours}}),
             assignments: [],
             exams: {},
             counselingRecords: []
@@ -3480,11 +3673,11 @@ function openExamEditModal(traineeId = '', examKey = '', selectedDate = '') {
       });
 
       async function updateSupervisorComments(save) {
-        if (!isAdminLike()) return;
+        if (!isAdminLike() || !currentViewingRecordCtx.fromReceipt || document.getElementById('cv-supervisor-comments').disabled || (save && saving)) return;
         const { traineeId, recordId } = currentViewingRecordCtx;
         const tr = appState.trainees.find(t => t.id === traineeId);
         const rec = tr?.counselingRecords?.find(r => r.id === recordId);
-        if (!rec) return;
+        if (!rec || !canViewTrainee(tr)) return;
 
         const comments = Object.fromEntries(Object.entries(SUPERVISOR_COMMENT_FIELDS).map(
           ([key, id]) => [key, document.getElementById(id).value.trim()]
@@ -3494,7 +3687,7 @@ function openExamEditModal(traineeId = '', examKey = '', selectedDate = '') {
         if (save) {
           Object.assign(rec, comments);
           if (!await saveState()) return;
-          renderTraineeRecordsList(tr, isTraineeLocked(tr));
+          if (uiState.selectedTraineeId === tr.id) renderTraineeRecordsList(tr, isTraineeLocked(tr));
           showToast('長官批示意見已儲存', 'success');
         }
       }
@@ -3884,14 +4077,31 @@ function openExamEditModal(traineeId = '', examKey = '', selectedDate = '') {
       const provisionPerson = document.getElementById('provision-person');
       const provisionOutput = document.getElementById('provisioned-accounts');
       const provisionCopy = document.getElementById('btn-copy-initial-passwords');
-      function updateProvisionPeople() {
-        const people = provisionRole.value === '學員'
-          ? appState.trainees.filter(person => !isHistoryTraineeStatus(person.status))
-          : appState.instructors.filter(person => (person.status || '在職') === '在職');
-        provisionPerson.replaceChildren(new Option('選擇名冊人員', ''),
-          ...people.map(person => new Option(person.initials + ' ' + person.name, person.id)));
-      }
-      function showProvisionResults(results) {
+      const provisionAll=document.getElementById("provision-select-all");
+const provisionCount=document.getElementById("provision-count");
+const provisionSubmit=document.getElementById("provision-submit");
+function selectedProvisionPeople() {
+  return [...provisionPerson.querySelectorAll('input[type="checkbox"]:checked')];
+}
+function updateProvisionSelection() {
+  const boxes=[...provisionPerson.querySelectorAll('input[type="checkbox"]')];
+  const count=boxes.filter(box=>box.checked).length;
+  provisionAll.checked=boxes.length>0&&count===boxes.length;
+  provisionAll.indeterminate=count>0&&count<boxes.length;
+  provisionAll.disabled=provisioningRoster||!boxes.length;
+  provisionSubmit.disabled=provisioningRoster||!count;
+  provisionCount.textContent=`已選 ${count} / ${boxes.length} 人`;
+}
+function updateProvisionPeople() {
+  const people=provisionRole.value==="學員"?appState.trainees.filter(person=>!isHistoryTraineeStatus(person.status)):appState.instructors.filter(person=>(person.status||"在職")==="在職");
+  provisionPerson.innerHTML=people.map(person=>`<label class="flex items-center gap-2 py-1"><input type="checkbox" value="${escapeHTML(person.id)}" data-person-label="${escapeHTML(person.initials+" "+person.name)}" class="accent-[#7A5438]"><span>${escapeHTML(person.initials+" "+person.name)}</span></label>`).join("")||'<p class="text-[#7B7166]">目前無可選擇的人員</p>';
+  updateProvisionSelection();
+}
+provisionPerson.addEventListener("change",updateProvisionSelection);
+provisionAll.addEventListener("change",()=>{for(const box of provisionPerson.querySelectorAll('input[type="checkbox"]')) box.checked=provisionAll.checked;updateProvisionSelection();});
+function showProvisionResults(results, append=false) {
+    provisionResults=append?[...provisionResults,...results]:results.slice();
+    results=provisionResults;
         const explanations = {
           existing: '已有登入帳號', failed: '帳號建立失敗，請再試一次',
           cleanup: '帳號建立未完成，請由 Supabase 管理者核對',
@@ -3926,25 +4136,49 @@ function openExamEditModal(traineeId = '', examKey = '', selectedDate = '') {
         }
       }
       provisionCopy.addEventListener('click', () => void copyProvisionResults(true));
-      document.getElementById('form-provision-roster-account').addEventListener('submit', async e => {
-        e.preventDefault();
-        if (!isAdministrator() || !provisionPerson.value) return;
-        if (!window.confirm('要為此人員建立帳號及初始密碼嗎？若已有帳號，會保留原密碼。')) return;
-        authenticating = true;
-        try {
-          const { results } = await backend.securedAction('provision-roster', {
-            role: provisionRole.value, ids: [provisionPerson.value]
-          });
-          showProvisionResults(results);
-          if (results.some(row => row.password)) await reloadAccountTable();
-        } catch (error) {
-          showToast(error.message, 'error');
-        } finally {
-          authenticating = false;
-        }
-      });
+      document.getElementById("form-provision-roster-account").addEventListener("submit",async e=>{
+  e.preventDefault();
+  if(!isAdministrator()||provisioningRoster||authenticating||saving)return;
+  const selected=selectedProvisionPeople();
+  if(!selected.length)return;
+  if(!window.confirm(`要為選取的 ${selected.length} 位人員建立帳號及初始密碼嗎？若已有帳號，會保留原密碼。`))return;
+  const role=provisionRole.value;
+  provisioningRoster=true;
+  authenticating=true;
+  provisionRole.disabled=true;
+  provisionAll.disabled=true;
+  provisionSubmit.disabled=true;
+  for(const box of provisionPerson.querySelectorAll('input[type="checkbox"]'))box.disabled=true;
+  const closeButton=document.querySelector('[data-close-modal="modal-initial-passwords"]');
+  closeButton.disabled=true;
+  let created=false;
+  try {
+    for(let offset=0;offset<selected.length;offset+=15){
+      const batch=selected.slice(offset,offset+15);
+      provisionSubmit.textContent=`建立中 ${offset+batch.length}/${selected.length}`;
+      try{
+        const response=await backend.securedAction('provision-roster',{role,ids:batch.map(box=>box.value)});
+        if(!Array.isArray(response.results))throw Error("回傳格式不符");
+        showProvisionResults(response.results,true);
+        created ||= response.results.some(row=>row.password);
+      }catch{
+        showProvisionResults(batch.map(box=>({error:box.dataset.personLabel+"：處理未確認，請核對帳號後再試。"})),true);
+      }
+    }
+    if(created)await reloadAccountTable();
+  }catch(error){showToast(error.message,'error');}
+  finally{
+    provisioningRoster=false;
+    authenticating=false;
+    provisionRole.disabled=false;
+    closeButton.disabled=false;
+    provisionSubmit.textContent='建立帳號';
+    for(const box of provisionPerson.querySelectorAll('input[type="checkbox"]'))box.disabled=false;
+    updateProvisionSelection();
+  }
+});
 
-      rosterUpload.addEventListener('click', async () => {
+rosterUpload.addEventListener('click', async () => {
         if (!isAdministrator() || importingRoster || saving || authenticating) return;
         if (!rosterType.value) {
           showToast('請先選擇學員或教官名冊。', 'error');
