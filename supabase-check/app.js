@@ -1532,7 +1532,7 @@ function renderTraineesGrid() {
   if(!Number.isInteger(week)||week<1||week>info.weeks)return;
   const records=info.recordsByWeek.get(week)||[];
   const rec=records.find(r=>r.id===recordId)||records[0];
-  if(rec)openCounselingViewModal(traineeId,rec.id);
+  if(rec)openCounselingViewModal(traineeId,rec.id,true);
   else{
     currentViewingRecordCtx={traineeId:"",recordId:""};
     const exp=document.getElementById("counseling-export-options");
@@ -1555,22 +1555,22 @@ function renderTraineesGrid() {
   bar.classList.remove("hidden");
   document.getElementById("cv-scroll-body").scrollTop=0;
 }
-function openCounselingViewModal(traineeId, recordId) {
+function openCounselingViewModal(traineeId, recordId, fromReceipt = false) {
   document.getElementById("cv-receipt-tools").classList.add("hidden");
       const tr = appState.trainees.find(t => t.id === traineeId);
       const rec = tr?.counselingRecords?.find(r => r.id === recordId);
       if (!canViewTrainee(tr) || !rec) return;
 
-      currentViewingRecordCtx = { traineeId, recordId };
+      currentViewingRecordCtx = { traineeId, recordId, fromReceipt };
       const exportOptions = document.getElementById('counseling-export-options');
       exportOptions.open = false;
-      exportOptions.classList.toggle('hidden', !canExportCounselingPdf(tr, rec));
+      exportOptions.classList.toggle('hidden', fromReceipt || !canExportCounselingPdf(tr, rec));
       document.getElementById('btn-export-counseling-word').classList.toggle('hidden', !canExportCounselingWord(tr, rec));
       document.getElementById('cv-title').textContent = `${tr.initials} ${tr.name} — 第 ${rec.week} 週實務訓練輔導紀錄表`;
       document.getElementById('cv-content').innerHTML = buildCounselingWordHTML(tr, rec);
 
       const editor = document.getElementById('cv-supervisor-comments');
-      const canEdit = Boolean(isAdminLike());
+      const canEdit = fromReceipt && Boolean(isAdminLike());
       editor.disabled = !canEdit;
       editor.classList.toggle('hidden', !canEdit);
       Object.entries(SUPERVISOR_COMMENT_FIELDS).forEach(([key, id]) => {
@@ -3673,11 +3673,11 @@ document.getElementById("cv-receipt-check").addEventListener("change",async e=>{
       });
 
       async function updateSupervisorComments(save) {
-        if (!isAdminLike()) return;
+        if (!isAdminLike() || !currentViewingRecordCtx.fromReceipt || document.getElementById('cv-supervisor-comments').disabled || (save && saving)) return;
         const { traineeId, recordId } = currentViewingRecordCtx;
         const tr = appState.trainees.find(t => t.id === traineeId);
         const rec = tr?.counselingRecords?.find(r => r.id === recordId);
-        if (!rec) return;
+        if (!rec || !canViewTrainee(tr)) return;
 
         const comments = Object.fromEntries(Object.entries(SUPERVISOR_COMMENT_FIELDS).map(
           ([key, id]) => [key, document.getElementById(id).value.trim()]
@@ -3687,7 +3687,7 @@ document.getElementById("cv-receipt-check").addEventListener("change",async e=>{
         if (save) {
           Object.assign(rec, comments);
           if (!await saveState()) return;
-          renderTraineeRecordsList(tr, isTraineeLocked(tr));
+          if (uiState.selectedTraineeId === tr.id) renderTraineeRecordsList(tr, isTraineeLocked(tr));
           showToast('長官批示意見已儲存', 'success');
         }
       }
