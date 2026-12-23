@@ -662,6 +662,10 @@ https://github.com/nodeca/pako/blob/main/LICENSE
           <div><label for="tf-training-end" class="block mb-1 text-xs">結束日期</label><input id="tf-training-end" type="date" class="w-full px-3 py-2 text-xs rounded-xl border border-[#D8D1C5] bg-white" /></div>
         </fieldset>
         <div>
+          <label for="tf-target-hours" class="block text-xs font-medium text-[#5C534A] mb-1">訓練總時數（小時，選填）</label>
+          <input id="tf-target-hours" type="number" min="0.1" max="100000" step="0.1" inputmode="decimal" class="w-full px-3 py-2 text-xs rounded-xl border border-[#D8D1C5] bg-white" />
+        </div>
+        <div>
           <label for="tf-note" class="block text-xs font-medium text-[#5C534A] mb-1">訓練備註</label>
           <textarea id="tf-note" rows="2" class="w-full px-3 py-2 text-xs rounded-xl border border-[#D8D1C5] bg-white"></textarea>
         </div>
@@ -961,9 +965,11 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       <form id="form-provision-roster-account" class="space-y-2">
         <div class="flex flex-wrap items-center gap-2">
           <select id="provision-role" aria-label="名冊類型" class="rounded-lg border border-[#D8D1C5] px-2 py-2"><option>學員</option><option>指導教官</option></select>
-          <select id="provision-person" required aria-label="名冊人員" class="min-w-0 flex-1 rounded-lg border border-[#D8D1C5] px-2 py-2"></select>
-          <button type="submit" class="rounded-lg bg-[#7A5438] px-3 py-2 text-white">建立帳號</button>
+          <label class="flex items-center gap-1.5"><input id="provision-select-all" type="checkbox" class="accent-[#7A5438]">全選</label>
+          <span id="provision-count" class="text-[#7B7166]" aria-live="polite"></span>
         </div>
+        <div id="provision-person" role="group" aria-label="名冊人員" class="max-h-48 overflow-y-auto rounded-lg border border-[#D8D1C5] bg-white px-3 py-2"></div>
+        <div class="flex justify-end"><button id="provision-submit" type="submit" class="rounded-lg bg-[#7A5438] px-3 py-2 text-white disabled:opacity-50">建立帳號</button></div>
       </form>
       <textarea id="provisioned-accounts" aria-label="帳號、初始密碼及處理結果" readonly rows="5" class="hidden w-full rounded-lg border border-[#D8D1C5] px-3 py-2 font-mono"></textarea>
       <div class="flex justify-end gap-2">

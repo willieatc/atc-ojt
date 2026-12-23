@@ -257,7 +257,24 @@ const backend = createOjtBackend(createClient, projectConfig);
       return (weeks.at(-1)?.record.week || 0) + 1;
     }
 
-    function renderTraineeTrainingTotals(trainee) {
+    function targetTrainingHours(tr) {
+  const raw=tr.trainingCycles?.targetHours;
+  return typeof raw==="number"&&Number.isFinite(raw)&&raw>0?raw:null;
+}
+function renderTraineeProgress(tr) {
+  const type=traineeStatusLabel(tr.status);
+  const last=[...(tr.counselingRecords||[])].sort(compareRecordDates)[0];
+  const hours=TRAINING_TYPES.includes(type)?trainingTotals(tr,type,trainingCycle(tr,type).round).at(-1)?.hours||0:last?cumulativeForRecord(tr,last):0;
+  const total=targetTrainingHours(tr);
+  if(total===null) return '<div class="text-[#7B7166]">訓練總時數未設定</div>';
+  const percent=Math.round(hours/total*100);
+  const width=Math.max(0,Math.min(100,percent));
+  return `<div data-training-progress class="space-y-1 pt-1">
+    <div class="flex items-center justify-between gap-2"><span>訓練時數</span><span class="font-mono font-semibold text-[#2D2620]">${hours} / ${total} 小時・${percent}%</span></div>
+    <div role="progressbar" aria-label="訓練時數進度" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${Math.min(hours,total)}" aria-valuetext="${hours} / ${total} 小時（${percent}%）" class="h-2 rounded-full overflow-hidden" style="background:#E5E0D6"><div class="h-full rounded-full" style="width:${width}%;background:var(--ojt-secondary,#46664E)"></div></div>
+  </div>`;
+}
+function renderTraineeTrainingTotals(trainee) {
       return [...TRAINING_TYPES, UNCLASSIFIED_TRAINING].flatMap(type =>
         trainingRoundsShown(trainee, type).map(round => {
           const entries = trainingTotals(trainee, type, round);
@@ -293,6 +310,8 @@ const backend = createOjtBackend(createClient, projectConfig);
     let committedState = structuredClone(appState);
     let saving = false;
     let authenticating = false;
+let provisioningRoster = false;
+let provisionResults = [];
     let currentUser = null;
     let pendingPasswordUser = null;
     let pendingRestoreData = null;
@@ -514,6 +533,7 @@ const uiState = {
 
     function openModal(id) { document.getElementById(id)?.classList.remove('hidden'); }
     function closeModal(id) {
+  if(id==="modal-initial-passwords"&&provisioningRoster)return;
       document.getElementById(id)?.classList.add('hidden');
       if (id === 'modal-unlock-history') pendingHistoricalTraineeStatus = null;
       if (id === 'modal-delete-confirm') pendingDeleteTarget = null;
@@ -531,6 +551,7 @@ const uiState = {
         }
       }
       if (id === 'modal-initial-passwords') {
+    provisionResults = [];
         const output = document.getElementById('provisioned-accounts');
         output.value = '';
         output.classList.add('hidden');
@@ -800,6 +821,7 @@ const uiState = {
 
           <div class="space-y-1 pt-3 border-t border-[#EFECE5] text-[11px] text-[#6B6156]">
             ${renderTraineeTrainingTotals(tr)}
+            ${renderTraineeProgress(tr)}
           </div>
         </div>`;
     }
@@ -3119,6 +3141,7 @@ function openExamEditModal(traineeId = '', examKey = '', selectedDate = '') {
         document.getElementById('tf-name').value = tr.name;
         document.getElementById('tf-training-start').value = tr.trainingStart || '';
         document.getElementById('tf-training-end').value = tr.trainingEnd || '';
+    document.getElementById("tf-target-hours").value = targetTrainingHours(tr) ?? "";
         document.getElementById('tf-exam-year').value = tr.examYear;
         document.getElementById('tf-cohort').value = tr.cohort;
         document.getElementById('tf-status').value = traineeStatusLabel(tr.status);
@@ -3139,6 +3162,9 @@ function openExamEditModal(traineeId = '', examKey = '', selectedDate = '') {
         const note = document.getElementById('tf-note').value.trim();
         const trainingStart = document.getElementById('tf-training-start').value;
         const trainingEnd = document.getElementById('tf-training-end').value;
+    const targetRaw = document.getElementById("tf-target-hours").value;
+    const targetHours = targetRaw === "" ? null : Number(targetRaw);
+    if(targetHours !== null && (!Number.isFinite(targetHours)||targetHours<0.1||targetHours>100000)){showToast("請輸入有效的訓練總時數。","error");return;}
         if (!validTrainingPeriod(trainingStart, trainingEnd)) {
           showToast('請填寫完整的訓練期程，結束日期須等於或晚於起始日期。', 'error');
           return;
@@ -3151,6 +3177,7 @@ function openExamEditModal(traineeId = '', examKey = '', selectedDate = '') {
                 !confirmStatusChange(tr.name, traineeStatusLabel(status))) return;
             if (!changeTraineeStatus(tr, status)) return;
             Object.assign(tr, { initials, name, examYear, cohort, note, trainingStart, trainingEnd });
+        if(targetHours!==null || tr.trainingCycles?.targetHours!=null) tr.trainingCycles={...tr.trainingCycles,targetHours};
           }
         } else {
           const newId = crypto.randomUUID();
@@ -3164,6 +3191,7 @@ function openExamEditModal(traineeId = '', examKey = '', selectedDate = '') {
             note,
             trainingStart,
             trainingEnd,
+        ...(targetHours===null?{}:{trainingCycles:{targetHours}}),
             assignments: [],
             exams: {},
             counselingRecords: []
@@ -3884,14 +3912,31 @@ function openExamEditModal(traineeId = '', examKey = '', selectedDate = '') {
       const provisionPerson = document.getElementById('provision-person');
       const provisionOutput = document.getElementById('provisioned-accounts');
       const provisionCopy = document.getElementById('btn-copy-initial-passwords');
-      function updateProvisionPeople() {
-        const people = provisionRole.value === '學員'
-          ? appState.trainees.filter(person => !isHistoryTraineeStatus(person.status))
-          : appState.instructors.filter(person => (person.status || '在職') === '在職');
-        provisionPerson.replaceChildren(new Option('選擇名冊人員', ''),
-          ...people.map(person => new Option(person.initials + ' ' + person.name, person.id)));
-      }
-      function showProvisionResults(results) {
+      const provisionAll=document.getElementById("provision-select-all");
+const provisionCount=document.getElementById("provision-count");
+const provisionSubmit=document.getElementById("provision-submit");
+function selectedProvisionPeople() {
+  return [...provisionPerson.querySelectorAll('input[type="checkbox"]:checked')];
+}
+function updateProvisionSelection() {
+  const boxes=[...provisionPerson.querySelectorAll('input[type="checkbox"]')];
+  const count=boxes.filter(box=>box.checked).length;
+  provisionAll.checked=boxes.length>0&&count===boxes.length;
+  provisionAll.indeterminate=count>0&&count<boxes.length;
+  provisionAll.disabled=provisioningRoster||!boxes.length;
+  provisionSubmit.disabled=provisioningRoster||!count;
+  provisionCount.textContent=`已選 ${count} / ${boxes.length} 人`;
+}
+function updateProvisionPeople() {
+  const people=provisionRole.value==="學員"?appState.trainees.filter(person=>!isHistoryTraineeStatus(person.status)):appState.instructors.filter(person=>(person.status||"在職")==="在職");
+  provisionPerson.innerHTML=people.map(person=>`<label class="flex items-center gap-2 py-1"><input type="checkbox" value="${escapeHTML(person.id)}" data-person-label="${escapeHTML(person.initials+" "+person.name)}" class="accent-[#7A5438]"><span>${escapeHTML(person.initials+" "+person.name)}</span></label>`).join("")||'<p class="text-[#7B7166]">目前無可選擇的人員</p>';
+  updateProvisionSelection();
+}
+provisionPerson.addEventListener("change",updateProvisionSelection);
+provisionAll.addEventListener("change",()=>{for(const box of provisionPerson.querySelectorAll('input[type="checkbox"]')) box.checked=provisionAll.checked;updateProvisionSelection();});
+function showProvisionResults(results, append=false) {
+    provisionResults=append?[...provisionResults,...results]:results.slice();
+    results=provisionResults;
         const explanations = {
           existing: '已有登入帳號', failed: '帳號建立失敗，請再試一次',
           cleanup: '帳號建立未完成，請由 Supabase 管理者核對',
@@ -3926,25 +3971,49 @@ function openExamEditModal(traineeId = '', examKey = '', selectedDate = '') {
         }
       }
       provisionCopy.addEventListener('click', () => void copyProvisionResults(true));
-      document.getElementById('form-provision-roster-account').addEventListener('submit', async e => {
-        e.preventDefault();
-        if (!isAdministrator() || !provisionPerson.value) return;
-        if (!window.confirm('要為此人員建立帳號及初始密碼嗎？若已有帳號，會保留原密碼。')) return;
-        authenticating = true;
-        try {
-          const { results } = await backend.securedAction('provision-roster', {
-            role: provisionRole.value, ids: [provisionPerson.value]
-          });
-          showProvisionResults(results);
-          if (results.some(row => row.password)) await reloadAccountTable();
-        } catch (error) {
-          showToast(error.message, 'error');
-        } finally {
-          authenticating = false;
-        }
-      });
+      document.getElementById("form-provision-roster-account").addEventListener("submit",async e=>{
+  e.preventDefault();
+  if(!isAdministrator()||provisioningRoster||authenticating||saving)return;
+  const selected=selectedProvisionPeople();
+  if(!selected.length)return;
+  if(!window.confirm(`要為選取的 ${selected.length} 位人員建立帳號及初始密碼嗎？若已有帳號，會保留原密碼。`))return;
+  const role=provisionRole.value;
+  provisioningRoster=true;
+  authenticating=true;
+  provisionRole.disabled=true;
+  provisionAll.disabled=true;
+  provisionSubmit.disabled=true;
+  for(const box of provisionPerson.querySelectorAll('input[type="checkbox"]'))box.disabled=true;
+  const closeButton=document.querySelector('[data-close-modal="modal-initial-passwords"]');
+  closeButton.disabled=true;
+  let created=false;
+  try {
+    for(let offset=0;offset<selected.length;offset+=15){
+      const batch=selected.slice(offset,offset+15);
+      provisionSubmit.textContent=`建立中 ${offset+batch.length}/${selected.length}`;
+      try{
+        const response=await backend.securedAction('provision-roster',{role,ids:batch.map(box=>box.value)});
+        if(!Array.isArray(response.results))throw Error("回傳格式不符");
+        showProvisionResults(response.results,true);
+        created ||= response.results.some(row=>row.password);
+      }catch{
+        showProvisionResults(batch.map(box=>({error:box.dataset.personLabel+"：處理未確認，請核對帳號後再試。"})),true);
+      }
+    }
+    if(created)await reloadAccountTable();
+  }catch(error){showToast(error.message,'error');}
+  finally{
+    provisioningRoster=false;
+    authenticating=false;
+    provisionRole.disabled=false;
+    closeButton.disabled=false;
+    provisionSubmit.textContent='建立帳號';
+    for(const box of provisionPerson.querySelectorAll('input[type="checkbox"]'))box.disabled=false;
+    updateProvisionSelection();
+  }
+});
 
-      rosterUpload.addEventListener('click', async () => {
+rosterUpload.addEventListener('click', async () => {
         if (!isAdministrator() || importingRoster || saving || authenticating) return;
         if (!rosterType.value) {
           showToast('請先選擇學員或教官名冊。', 'error');
