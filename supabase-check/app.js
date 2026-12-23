@@ -353,6 +353,7 @@ const uiState = {
       calendarMonth: Number(taipeiDateISO().slice(5, 7)) - 1,
       calendarCollapsed: false,
   traineeRosterCollapsed: false,
+  traineeReceiptCollapsed: false,
       showExamLayer: true,
       showShiftLayer: true,
       calendarTraineeFilter: 'ALL',
@@ -775,6 +776,14 @@ function updateTraineeRosterCollapse(){
   document.getElementById("trainees-grid").classList.toggle("hidden",collapsed);
   document.getElementById("trainees-grid").style.display=collapsed?"none":"";
 }
+function updateTraineeReceiptCollapse(){
+  const collapsed=Boolean(uiState.traineeReceiptCollapsed);
+  document.getElementById("trainee-receipt-toggle").setAttribute("aria-expanded",String(!collapsed));
+  document.getElementById("trainee-receipt-chevron").textContent=collapsed?"▸":"▾";
+  const list=document.getElementById("trainee-receipt-list");
+  list.classList.toggle("hidden",collapsed);
+  list.style.display=collapsed?"none":"";
+}
 function renderReceiptProgress(trainees){
   const panel=document.getElementById("trainee-receipt-panel");
   const list=document.getElementById("trainee-receipt-list");
@@ -782,6 +791,7 @@ function renderReceiptProgress(trainees){
   panel.classList.toggle("hidden",!currentUser);
   if(!currentUser){list.innerHTML="";return;}
   document.getElementById("trainee-receipt-readonly").classList.toggle("hidden",canEdit);
+  updateTraineeReceiptCollapse();
   const scroll=list.scrollLeft;
   if(!trainees.length){list.innerHTML='<p class="p-5 text-xs text-[#7B7166]">目前無符合篩選條件的學員</p>';return;}
   list.innerHTML=trainees.map(tr=>{
@@ -804,6 +814,20 @@ function renderReceiptProgress(trainees){
   }).join("");
   list.scrollLeft=scroll;
 }
+function prioritizeAssignedTrainees(trainees,user,instructors){
+  if(user?.role!=="指導教官")return trainees;
+  let instructorId=user.instructorId;
+  if(!instructorId){
+    const matches=instructors.filter(i=>i.initials===user.initials&&i.status!=="調職");
+    if(matches.length===1)instructorId=matches[0].id;
+  }
+  if(!instructorId)return trainees;
+  const assigned=[],others=[];
+  for(const trainee of trainees){
+    ((trainee.assignments||[]).some(a=>a.instructorId===instructorId)?assigned:others).push(trainee);
+  }
+  return [...assigned,...others];
+}
 function renderTraineesGrid() {
       const activeTrainees = appState.trainees.filter(t => canViewTrainee(t) && !isHistoryTraineeStatus(t.status));
       const cohortSel = document.getElementById('filter-trainee-cohort');
@@ -812,7 +836,7 @@ function renderTraineesGrid() {
       cohortSel.innerHTML = `<option value="ALL">全部期別</option>` + cohorts.map(c => `<option value="${escapeHTML(c)}">${escapeHTML(c)}</option>`).join('');
       cohortSel.value = cohorts.includes(prevCohort) ? prevCohort : 'ALL';
 
-      const filtered = activeTrainees.filter(t => cohortSel.value === 'ALL' || t.cohort === cohortSel.value);
+      const filtered = prioritizeAssignedTrainees(activeTrainees.filter(t => cohortSel.value === 'ALL' || t.cohort === cohortSel.value),currentUser,appState.instructors);
       document.getElementById('trainees-count-badge').textContent = `${filtered.length} 位`;
       document.getElementById('count-nav-trainees').textContent = String(activeTrainees.length);
 
@@ -3154,6 +3178,11 @@ function openExamEditModal(traineeId = '', examKey = '', selectedDate = '') {
   if(e.target.closest("select, input, a, button:not(#trainee-roster-toggle)"))return;
   uiState.traineeRosterCollapsed=!uiState.traineeRosterCollapsed;
   updateTraineeRosterCollapse();
+});
+    document.getElementById("trainee-receipt-header").addEventListener("click",e=>{
+  if(e.target.closest("select, input, a, button:not(#trainee-receipt-toggle)"))return;
+  uiState.traineeReceiptCollapsed=!uiState.traineeReceiptCollapsed;
+  updateTraineeReceiptCollapse();
 });
     document.getElementById("trainee-receipt-list").addEventListener("change",async e=>{
   const box=e.target.closest("[data-receipt-trainee][data-receipt-week]");

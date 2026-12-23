@@ -441,8 +441,8 @@ https://github.com/nodeca/pako/blob/main/LICENSE
             <div id="trainees-grid" class="p-5 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4"></div>
           </div>
           <div id="trainee-receipt-panel" class="hidden bg-[#FDFCF9] rounded-2xl border border-[#DFD9CE] overflow-hidden">
-            <div class="px-5 py-4 bg-[#F8F6F1] border-b border-[#E5E0D6] flex flex-wrap items-center justify-between gap-2">
-              <div class="flex items-center gap-2.5"><span class="w-1.5 h-4 rounded-full bg-[#46664E]"></span><h2 class="text-sm font-semibold text-[#2D2620]">輔導紀錄表收回進度</h2></div>
+            <div id="trainee-receipt-header" class="px-5 py-4 bg-[#F8F6F1] border-b border-[#E5E0D6] flex flex-wrap items-center justify-between gap-2 cursor-pointer">
+              <div class="flex items-center gap-2.5"><span class="w-1.5 h-4 rounded-full bg-[#46664E]"></span><h2 class="text-sm font-semibold text-[#2D2620]"><button type="button" id="trainee-receipt-toggle" class="flex items-center gap-2 text-inherit font-inherit text-left" aria-controls="trainee-receipt-list" aria-expanded="true">輔導紀錄表收回進度<span id="trainee-receipt-chevron" aria-hidden="true" class="text-[#7B7166]">▾</span></button></h2></div>
               <div class="flex gap-3 text-[11px] text-[#6B6156]"><span id="trainee-receipt-readonly" class="hidden">僅供檢視</span><span class="inline-flex items-center gap-1"><span aria-hidden="true" class="inline-block rounded-full" style="width:10px;height:10px;background:var(--ojt-secondary,#46664E)"></span>已收回</span><span class="inline-flex items-center gap-1"><span aria-hidden="true" class="inline-block rounded-full" style="width:10px;height:10px;background:#FDFCF9;border:2px solid #E5E0D6"></span>未收回</span></div>
             </div>
             <div id="trainee-receipt-list" class="overflow-x-auto" aria-label="每週輔導紀錄表收回進度"></div>
